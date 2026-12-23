@@ -23,6 +23,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            index.html
+            icon.webp
+            assets
+          sparse-checkout-cone-mode: false
       - name: Assemble site (live.json vem do workflow de sondagem)
         run: |
           mkdir -p _site
