@@ -1661,12 +1661,12 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
       <div id="map-empty" hidden><button type="button" id="map-empty-clear">Limpar filtros</button></div>
       <div class="map-below">
       <div class="map-region-row">
-        <p class="small live-fresh" aria-live="polite"></p>
         <div class="chips" id="map-regions" role="group" aria-label="Vista do mapa">
           <button data-region="continente" aria-pressed="true">Continente</button>
           <button data-region="madeira" aria-pressed="false">Madeira</button>
           <button data-region="acores" aria-pressed="false">Açores</button>
         </div>
+        <p class="small live-fresh" aria-live="polite"></p>
       </div>
       <div class="caveat live-stale" role="alert" style="display:none"><strong>Dados de estado desatualizados.</strong> O estado mostrado é o último conhecido — feed MOBI.E publicado às <span class="live-when">07:30 de 23 dez 2026</span> — e pode já não refletir a rede. Confirme na app do operador antes de se deslocar.</div>
       <div id="price-legend" aria-live="polite"></div>
@@ -1874,7 +1874,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
               <button type="button" id="plan-chip-plugs-4" aria-pressed="false">≥ 4</button>
               <button type="button" id="plan-chip-plugs-5" aria-pressed="false">≥ 5</button>
             </div>
-            <details class="more"><summary>Saber mais sobre as tomadas compatíveis</summary><span class="hint">Cada paragem tem de ser num local com pelo menos este número de tomadas compatíveis com o seu carro e dentro dos limites de potência efetiva definidos — somando as tomadas de todos os postos agrupados no mesmo local. Vazio = sem mínimo.</span></details>
+            <details class="more"><summary>Saber mais sobre as tomadas compatíveis</summary><span class="hint">Cada paragem tem de ser num local com pelo menos este número de tomadas compatíveis com o seu carro e dentro dos parâmetros definidos. Vazio = sem mínimo.</span></details>
           </div>
           <div class="plan-tradeoffs">
           <span class="plan-tradeoffs-title">Valorização do tempo e do custo</span>
