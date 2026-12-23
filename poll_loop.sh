@@ -10,6 +10,10 @@
 # para a branch `data` (1 commit forcado) e deploy do Pages disparado
 # (workflow_dispatch e a excecao que o GITHUB_TOKEN pode disparar).
 #
+# Todos os comandos de rede tem timeout global (tracker 300 s, git push
+# 120 s, curl 30 s): a 2026-12-23 o estado ficou ~18 min sem atualizar
+# (feed MOBI.E muito lento/pendurado) — nenhum comando pode bloquear o
+# loop indefinidamente.
 # O job corre ~5h40 (limite 6h); o schedule de 5 em 5 min fica como
 # watchdog: com a concorrencia do workflow, a execucao seguinte fica em
 # fila e arranca quando esta termina.
@@ -34,11 +38,11 @@ publish() {
     git config user.email "tracker@users.noreply.github.com"
     git add state.json live.json
     git commit -q -m "state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    git push -q --force \
+    timeout -k 10 120 git push -q --force \
       "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
       HEAD:data ) || { echo "push data falhou"; return 1; }
   # deploy do Pages com o live.json novo (pages.yml le-o da branch data)
-  curl -fsS -X POST \
+  curl -fsS --connect-timeout 10 --max-time 30 -X POST \
     -H "Authorization: Bearer ${GITHUB_TOKEN}" \
     -H "Accept: application/vnd.github+json" \
     "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/dispatches" \
@@ -60,7 +64,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
   fi
   T0=$(date +%s)
   BEFORE=$(pub_of)
-  if python3 tracker.py --state state/state.json --out-dir live_out --poll-interval 60 --retries 2 --timeout 60; then
+  if timeout -k 10 300 python3 tracker.py --state state/state.json --out-dir live_out --poll-interval 60 --retries 2 --timeout 60; then
     AFTER=$(pub_of)
     # Publicar sempre que a publicacao atual ainda nao foi publicada com
     # sucesso: se o push/dispatch falhar, tenta outra vez no minuto
@@ -78,7 +82,7 @@ echo "loop terminado $(date -u +%H:%M:%SZ) — a redisparar o proximo"
 # >1h30 sem execucao agendada); sem isto o estado parava ao fim de
 # ~5h40. workflow_dispatch e a excecao que o GITHUB_TOKEN pode
 # disparar; a concorrencia poll-loop poe o novo em fila ate este sair.
-curl -fsS -X POST \
+curl -fsS --connect-timeout 10 --max-time 30 -X POST \
   -H "Authorization: Bearer ${GITHUB_TOKEN}" \
   -H "Accept: application/vnd.github+json" \
   "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/poll.yml/dispatches" \
