@@ -69,4 +69,13 @@ while [ "$(date +%s)" -lt "$END" ]; do
   fi
   FIRST=0
 done
-echo "loop terminado $(date -u +%H:%M:%SZ) — watchdog arranca o proximo"
+echo "loop terminado $(date -u +%H:%M:%SZ) — a redisparar o proximo"
+# O schedule do Actions nunca disparou sozinho (verificado 2026-12-23,
+# >1h30 sem execucao agendada); sem isto o estado parava ao fim de
+# ~5h40. workflow_dispatch e a excecao que o GITHUB_TOKEN pode
+# disparar; a concorrencia poll-loop poe o novo em fila ate este sair.
+curl -fsS -X POST \
+  -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/poll.yml/dispatches" \
+  -d '{"ref":"main"}' || echo "redisparo falhou — schedule/manual necessario"
