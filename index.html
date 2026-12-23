@@ -111,6 +111,7 @@ th{color:var(--muted);font-weight:600}
 .badge{font-size:.75rem;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}
 .status-out{color:var(--red);font-weight:700}
 .status-chg{color:var(--amber);font-weight:700}
+.pt-dur{color:var(--muted);font-size:.85em}
 td ul{margin:0;padding-left:18px}
 td ul li{margin:2px 0}
 footer{color:var(--muted);font-size:.85rem;margin-top:28px}
@@ -19930,6 +19931,7 @@ function mapPointsHTML(s){
      +connIcon(p[0])
      +'<span class="pt-main"><strong>Ponto '+(j+1)+'</strong> · '+esc(CONN_LABEL[p[0]]||"Conector")+' · '+(p[1]?p[1]+" kW "+p[7]:"potência não registada")+(vi?' · '+vi:'')+'</span>'
      +'<span class="'+estadoCls(p[2])+'">'+esc(STATUS_PT[p[2]]||p[2])+'</span>'
+     +'<span class="pt-dur" data-dur-pid="'+esc(p[8]||"")+'" data-dur-status="'+esc(p[2]||"")+'">'+esc(pointDurationTxt(p[8],p[2]))+'</span>'
      +(incPt?'<span class="badge badge-warn">preço incompleto</span>':'')
      +(POINT_VA_OVERRIDES[p[8]]?'<span class="badge">'+(POINT_VA_OVERRIDES[p[8]].conn!=null?'conector/potência a confirmar':POINT_VA_OVERRIDES[p[8]].kw!=null?'potência/tensão/corrente a confirmar':'tensão/corrente a confirmar')+'</span>':'')
      +(compat?'':'<span class="badge">incompatível com o seu carro</span>')
@@ -19939,6 +19941,7 @@ function mapPointsHTML(s){
   };
   var head=pts.slice(0,3), rest=pts.slice(3);
   var out='<div class="pts-section"><h3>Pontos deste local ('+pts.length+')</h3>'
+   +'<p class="small">Tempos de utilização derivados das mudanças de estado no feed MOBI.E, que publica de 5 em 5 min — o início/fim real pode diferir alguns minutos.</p>'
    +'<div class="pt-list" role="group" aria-label="Pontos deste local">'
    +head.map(function(p,j){return rowHTML(p,j);}).join("")
    +'</div>';
@@ -22841,6 +22844,53 @@ function renderLiveFresh(){
    ponto, identificado pelo id do ponto; tarifas nunca são tocadas. Devolve o
    número de pontos cujo estado mudou. Se o mapa ainda não carregou, guarda os
    dados em LIVE_PENDING para o initMap os aplicar. */
+/* Tempos por ponto derivados das transições de estado observadas no
+   feed MOBI.E (tracker: since = primeira observação do estado atual,
+   last = saída observada de «charging», u = fim incerto, g = houve
+   falha de sondagem durante a sessão). O feed publica de 5 em 5 min,
+   por isso o início/fim real pode diferir alguns minutos do mostrado;
+   sem registo, diz-se desconhecido em vez de inventar. */
+var LIVE_POINT_TIMES={},LIVE_TIMES_VERSION=0;
+function durTxt(epoch){
+  if(!epoch)return null;
+  var s=Math.max(0,Math.floor(Date.now()/1000)-epoch);
+  if(s<60)return "menos de 1 min";
+  var m=Math.floor(s/60);
+  if(m<60)return m+" min";
+  var h=Math.floor(m/60);
+  if(h<24)return h+" h"+(m%60?" "+("0"+(m%60)).slice(-2)+" min":"");
+  var d=Math.floor(h/24);
+  if(d<7)return d+(d===1?" dia":" dias")+(h%24?" "+(h%24)+" h":"");
+  if(d<60)return d+" dias";
+  var mo=Math.floor(d/30);
+  return mo+(mo===1?" mês":" meses");
+}
+function pointDurationTxt(pid,status){
+  var r=pid?LIVE_POINT_TIMES[pid]:null;
+  if(!r)return "";
+  var since=durTxt(r.since),last=durTxt(r.last);
+  if(status==="charging")
+    return since?("em uso há "+(r.g?"~":"")+since):"em uso · início desconhecido";
+  if(status==="available"){
+    var parts=[];
+    if(since)parts.push("livre há "+since);
+    if(last&&(!r.since||r.last<r.since-300))
+      parts.push("última utilização há "+(r.u?"~":"")+last);
+    if(parts.length)return parts.join(" · ");
+    return "última utilização desconhecida";
+  }
+  if(last)return "última utilização há "+(r.u?"~":"")+last;
+  if(since&&(status==="outOfOrder"||status==="inoperative"||status==="blocked"))
+    return "neste estado há "+since;
+  return "";
+}
+function refreshPointDurations(){
+  document.querySelectorAll("[data-dur-pid]").forEach(function(el){
+    el.textContent=pointDurationTxt(el.getAttribute("data-dur-pid"),
+                                     el.getAttribute("data-dur-status"));
+  });
+}
+setInterval(refreshPointDurations,60000);
 function applyLiveStatus(data){
   if(!data||typeof data!=="object")return 0;
   var changed=0;
@@ -22848,6 +22898,15 @@ function applyLiveStatus(data){
      pontos identificados diretamente pelo id, sem agrupar por posto. */
   if(data.points&&typeof data.points==="object"){
     var byPid=data.points;
+    var _timesChanged=false;
+    for(var _pid in byPid){
+      var _r=byPid[_pid],_o=LIVE_POINT_TIMES[_pid];
+      if(!_o||_o.since!==_r.since||_o.last!==_r.last||!!_o.u!==!!_r.u||!!_o.g!==!!_r.g){
+        LIVE_POINT_TIMES[_pid]={since:_r.since||null,last:_r.last||null,u:_r.u||0,g:_r.g||0};
+        _timesChanged=true;
+      }
+    }
+    if(_timesChanged)LIVE_TIMES_VERSION++;
     if(MAP_SITES){
       MAP_SITES.forEach(function(s){
         var pts=s[11]||[], nav=0;
@@ -22960,11 +23019,14 @@ function fetchLiveStatus(){
        if(data&&data.meta&&(data.meta.publicationTime||data.meta.generated))
          LIVE_META={publicationTime:data.meta.publicationTime||null,
                     fetchedAt:data.meta.generated||null};
+       var _tv=LIVE_TIMES_VERSION;
        var n=applyLiveStatus(data);
        if(n>0&&MAP_SITES){
          refreshPriceData(); renderMapCount();
          if(mapInitDone)mountMainMap();
          if(mapSelIdx>-1)showMapDetail(mapSelIdx);
+       }else if(LIVE_TIMES_VERSION!==_tv&&MAP_SITES&&mapSelIdx>-1){
+         showMapDetail(mapSelIdx);
        }
        LIVE_FIRST_DONE=true;
        renderLiveFresh();
