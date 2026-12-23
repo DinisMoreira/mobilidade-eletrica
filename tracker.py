@@ -290,6 +290,8 @@ def main(argv=None):
     ap.add_argument("--now", type=int, default=None,
                     help="epoch UTC a usar como agora (testes)")
     ap.add_argument("--retries", type=int, default=3)
+    ap.add_argument("--poll-interval", type=int, default=300,
+                    help="intervalo de sondagem (s) declarado no live.json")
     args = ap.parse_args(argv)
 
     now = args.now or int(time.time())
@@ -348,7 +350,7 @@ def main(argv=None):
         state["points"][pid]["f"] = cur["f"]
     state["publication_time"] = publication
 
-    output = build_output(state, points, now, publication)
+    output = build_output(state, points, now, publication, args.poll_interval)
     write_json_atomic(os.path.join(args.out_dir, "live.json"), output)
     write_json_atomic(args.state, state)
     log(f"OK: {len(points)} pontos, {stats['new']} novos, "

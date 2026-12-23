@@ -28,10 +28,15 @@ jobs:
           mkdir -p _site
           cp index.html icon.webp _site/
           cp -r assets _site/
-          # Preservar o live.json ja publicado: um deploy por push nao pode
-          # apagar o estado ao vivo gerado pela sondagem.
-          curl -fsSL "https://dinismoreira.github.io/mobilidade-eletrica/live.json" -o _site/live.json \
-            || echo "sem live.json anterior para preservar" 
+          # live.json mais recente vem da branch data (escrito pelo loop de
+          # sondagem a cada publicacao nova do feed); um deploy por push
+          # nao pode apagar nem regredir o estado ao vivo.
+          if git fetch --depth 1 origin data 2>/dev/null && git show FETCH_HEAD:live.json > _site/live.json 2>/dev/null; then
+            echo "live.json da branch data"
+          else
+            curl -fsSL "https://dinismoreira.github.io/mobilidade-eletrica/live.json" -o _site/live.json \
+              || echo "sem live.json anterior para preservar"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

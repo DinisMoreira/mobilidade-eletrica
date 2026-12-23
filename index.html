@@ -22840,7 +22840,7 @@ function fetchLiveStatus(){
   /* live.json do tracker (ficheiro unico com meta+points), servido na
      mesma origem no site publicado. */
   if(/\.json($|\?)/.test(base)){
-    fetch(base,{cache:"no-cache"})
+    fetch(base+"?t="+Math.floor(Date.now()/60000),{cache:"no-cache"})
      .then(function(r){if(!r.ok)throw new Error("live"); return r.json();})
      .then(function(data){
        if(data&&data.meta&&(data.meta.publicationTime||data.meta.generated))
@@ -22876,7 +22876,7 @@ renderLiveFresh();
 setInterval(renderLiveFresh,60000);
 if(LIVE_STATUS_URL){
   fetchLiveStatus();
-  setInterval(fetchLiveStatus,5*60*1000);
+  setInterval(fetchLiveStatus,60*1000);
   document.addEventListener("visibilitychange",function(){ if(!document.hidden)fetchLiveStatus(); });
 }
 /* Ligação dos filtros: qualquer alteração atualiza a contagem e a lista de

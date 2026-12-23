@@ -13,7 +13,7 @@ carregamento e portagens incluídas no custo.
    **Read and write permissions** (o poller guarda estado na branch `data`).
 4. Actions → «Poll MOBI.E status» → Run workflow (primeira execução).
    O site fica em `https://<utilizador>.github.io/<repo>/` e o estado
-   ao vivo em `.../live.json`, atualizado de 5 em 5 minutos.
+   ao vivo em `.../live.json`, sondado de 60 em 60 segundos e republicado a cada publicação nova do feed MOBI.E (de 5 em 5 minutos).
 
 Sem segredos: o feed MOBI.E é público e o `GITHUB_TOKEN` automático chega.
 
@@ -22,10 +22,12 @@ Sem segredos: o feed MOBI.E é público e o `GITHUB_TOKEN` automático chega.
 - `index.html` + `assets/` — o site (dados MOBI.E embutidos por snapshot).
 - `assets/map_helpers.js` — adaptador de mapas sobre MapLibre GL JS com
   tiles OpenFreeMap/OpenStreetMap (sem chaves de API).
-- `tracker.py` — sondagem do estado MOBI.E (GitHub Actions, 5 em 5 min),
+- `tracker.py` + `poll_loop.sh` — sondagem do estado MOBI.E de 60 em 60 s
+  em loop no GitHub Actions (GET condicional; o feed publica de 5 em 5 min),
   gera `live.json`; estado persistente na branch `data` (1 commit forçado).
 - `.github/workflows/pages.yml` — deploy do site a cada push.
-- `.github/workflows/poll.yml` — estado ao vivo + redeploy com `live.json`.
+- `.github/workflows/poll.yml` — loop de sondagem (schedule = watchdog) e
+  disparo do deploy quando há publicação nova.
 
 ## Fontes e licenças
 
