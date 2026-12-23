@@ -20,6 +20,7 @@ mkdir -p state live_out
 
 END=$(( $(date +%s) + ${LOOP_SECONDS:-20400} ))
 FIRST=1
+LAST_PUBLISHED=""
 pub_of() { python3 -c "import json,sys;print(json.load(open('state/state.json')).get('publication_time') or '')" 2>/dev/null || echo ""; }
 
 publish() {
@@ -61,8 +62,11 @@ while [ "$(date +%s)" -lt "$END" ]; do
   BEFORE=$(pub_of)
   if python3 tracker.py --state state/state.json --out-dir live_out --poll-interval 60 --retries 2 --timeout 60; then
     AFTER=$(pub_of)
-    if [ "$FIRST" = 1 ] || [ "$AFTER" != "$BEFORE" ]; then
-      publish || true
+    # Publicar sempre que a publicacao atual ainda nao foi publicada com
+    # sucesso: se o push/dispatch falhar, tenta outra vez no minuto
+    # seguinte em vez de esperar pela proxima publicacao (5 min).
+    if [ "$FIRST" = 1 ] || [ "$AFTER" != "$LAST_PUBLISHED" ]; then
+      if publish; then LAST_PUBLISHED="$AFTER"; fi
     fi
   else
     echo "sondagem falhou $(date -u +%H:%M:%SZ) — tenta outra vez no proximo minuto"

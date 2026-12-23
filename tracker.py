@@ -232,7 +232,12 @@ def build_output(state, points, now, publication, poll_interval_s=300):
 
 # ------------------------------------------------------------------- rede
 
-def fetch(url, etag, timeout=120):
+def fetch(url, etag, timeout=120, deadline=None):
+    # O timeout do socket e por leitura, nao total: um servidor a pingar
+    # bytes devagar (medido 2026-12-23: iteracao de ~6,5 min, publicacoes
+    # das 17:15/17:20 perdidas) nunca o dispara. Prazo total + aborto
+    # cedo se o ritmo nao chegar para acabar a tempo: falhar depressa e
+    # tentar outra vez ganha a esperar por um download condenado.
     req = urllib.request.Request(
         url, headers={"User-Agent": UA, "Accept": "application/xml"})
     if etag:
@@ -246,11 +251,19 @@ def fetch(url, etag, timeout=120):
             nbytes = 0
             with open(tmp, "wb") as f:
                 while True:
-                    chunk = resp.read(CHUNK)
+                    chunk = resp.read(256 * 1024)
                     if not chunk:
                         break
                     f.write(chunk)
                     nbytes += len(chunk)
+                    now = time.time()
+                    if deadline is not None and now > deadline:
+                        raise IOError(
+                            f"prazo total excedido ({nbytes/1e6:.1f} MB)")
+                    if expected and now - t0 > 45 and nbytes < expected * 0.25:
+                        raise IOError(
+                            f"download demasiado lento: {nbytes/1e6:.1f} de "
+                            f"{expected/1e6:.1f} MB em {now-t0:.0f} s")
             if nbytes == 0:
                 raise IOError("download vazio")
             if expected is not None and nbytes < expected:
@@ -308,12 +321,14 @@ def main(argv=None):
     else:
         last_err = None
         points = None
+        budget_end = time.time() + 240  # iteracao nunca passa ~4 min
         for attempt in range(1, args.retries + 1):
             tmp_path = None
             fetch_t0 = time.time()
             try:
                 kind, new_etag, tmp_path, nbytes = fetch(
-                    args.url, state.get("etag"), timeout=args.timeout)
+                    args.url, state.get("etag"), timeout=args.timeout,
+                    deadline=budget_end)
                 if kind == "unchanged":
                     # Observámos: nada mudou. Atualiza last_poll (para a
                     # deteção de gaps) e regenera o output com o estado.

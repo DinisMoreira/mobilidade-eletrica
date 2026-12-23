@@ -23144,15 +23144,16 @@ function fetchLiveStatus(){
        Pages (30-90 s). cache:"no-cache" revalida com ETag: 304 entre
        publicacoes (nao conta para o rate limit), 200 so quando muda.
        Falha/limite: fallback para o live.json do Pages e pausa da API
-       por 10 min. */
-    var apiOk=Date.now()>=LIVE_API_FAIL_UNTIL;
+       por 2 min (ignorada se o estado estiver desatualizado). */
+    var _pubAge=LIVE_META&&LIVE_META.publicationTime?(Date.now()-Date.parse(LIVE_META.publicationTime)):0;
+    var apiOk=Date.now()>=LIVE_API_FAIL_UNTIL||_pubAge>12*60000;
     var req=apiOk
       ? fetch("https://api.github.com/repos/DinisMoreira/mobilidade-eletrica/contents/live.json?ref=data",
               {cache:"no-cache",signal:sig,
                headers:{"Accept":"application/vnd.github.raw+json"}})
           .then(function(r){if(!r.ok)throw new Error("api"); return r.json();})
           .catch(function(e){
-             LIVE_API_FAIL_UNTIL=Date.now()+10*60000;
+             LIVE_API_FAIL_UNTIL=Date.now()+2*60000;
              return fetch(base+"?t="+Math.floor(Date.now()/15000),
                           {cache:"no-cache",signal:sig})
                .then(function(r){if(!r.ok)throw e; return r.json();});
