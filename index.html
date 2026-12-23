@@ -1598,7 +1598,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
               <button type="button" id="flt-chip-plugs-4" aria-pressed="false">≥ 4</button>
               <button type="button" id="flt-chip-plugs-5" aria-pressed="false">≥ 5</button>
             </div>
-            <details class="more"><summary>Saber mais sobre as tomadas compatíveis</summary><p class="small">Conta só os pontos com um dos conectores selecionados no filtro «Conetor» (por omissão, todos os do seu carro).</p></details>
+            <details class="more"><summary>Saber mais sobre as tomadas compatíveis</summary><p class="small">Soma as tomadas de todos os postos agrupados no mesmo local. Só contam tomadas que obedecem aos restantes filtros ativos: conetor selecionado, potência, potência efetiva, tensão, estado, operador e preço máximo.</p></details>
           </div>
           <div>
             <span class="flt-lab">Conector</span>
@@ -1788,7 +1788,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
         <button type="button" id="plan-cancel" hidden>Parar cálculo</button>
       </div>
       <details class="plan-params" id="plan-params">
-        <summary><span>Parâmetros da viagem <span class="plan-params-hint">— data e hora, portagens, bateria durante a viagem, paragens, tempos, potência e valorizações</span></span><span class="plan-params-chev" aria-hidden="true">›</span></summary>
+        <summary><span>Parâmetros da viagem <span class="plan-params-hint">— data e hora, portagens, bateria durante a viagem, paragens, tempos, potência, tomadas e valorizações</span></span><span class="plan-params-chev" aria-hidden="true">›</span></summary>
         <div class="car-grid">
           <div class="plan-field">
             <span>Data e hora</span>
@@ -1861,6 +1861,17 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
               <button type="button" id="plan-chip-maxeff-100" aria-pressed="false">≤ 100 kW</button>
               <button type="button" id="plan-chip-maxeff-150" aria-pressed="false">≤ 150 kW</button>
             </div>
+          </div>
+          <div class="plan-field">
+            <label for="plan-min-plugs">Tomadas compatíveis — pelo menos</label>
+            <input type="number" id="plan-min-plugs" min="0" step="1" placeholder="Sem mínimo" inputmode="numeric"/>
+            <div class="chips flt-chips">
+              <button type="button" id="plan-chip-plugs-2" aria-pressed="false">≥ 2</button>
+              <button type="button" id="plan-chip-plugs-3" aria-pressed="false">≥ 3</button>
+              <button type="button" id="plan-chip-plugs-4" aria-pressed="false">≥ 4</button>
+              <button type="button" id="plan-chip-plugs-5" aria-pressed="false">≥ 5</button>
+            </div>
+            <details class="more"><summary>Saber mais sobre as tomadas compatíveis</summary><span class="hint">Cada paragem tem de ser num local com pelo menos este número de tomadas compatíveis com o seu carro e dentro dos limites de potência efetiva definidos — somando as tomadas de todos os postos agrupados no mesmo local. Vazio = sem mínimo.</span></details>
           </div>
           <div class="plan-tradeoffs">
           <span class="plan-tradeoffs-title">Valorização do tempo e do custo</span>
@@ -19684,6 +19695,21 @@ function fltCheckedSet(name){
   document.querySelectorAll('input[name="'+name+'"]:checked').forEach(function(c){(set=set||{})[c.value]=true;});
   return set;
 }
+/* Preço total €/kWh da sessão do perfil num ponto (o mesmo cálculo de
+   sitePriceInfo, ponto a ponto); null sem preço completo calculável —
+   um preço incompleto («desde») nunca satisfaz um teto. */
+function pointTotalPerKwh(s,p){
+  if(!pointHasPrice(p)||!p[1]||p[1]<=0)return null;
+  var iva=ivaFor(s[2]), F=resolvePointFees(s,p);
+  if(F.blended!=null)return F.blended*(F.blendedVat?1:(1+iva.rate));
+  if(priceIncomplete(F))return null;
+  var ep=effPowerFor(CAR,p[1],p[7],p[9],p[10]);
+  var c=costCalc(F.kwh,F.min,F.flat,ep.kw,undefined,F.minAfter,
+                 {profile:CAR,chargerKw:ep.kw,cur:p[7]},F.tier,F.tg);
+  if(!c)return null;
+  var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act);
+  return t?t.perKwh:null;
+}
 function mapFiltered(){
   var q=document.getElementById("map-q").value.trim().toLowerCase();
   var priceMax=fltNum("flt-price"), pmin=fltNum("flt-pmin"), pmax=fltNum("flt-pmax");
@@ -19713,6 +19739,51 @@ function mapFiltered(){
     for(var oi=0;oi<MAP_OPERATORS.length;oi++){if(MAP_OPERATORS[oi].toLowerCase()===opTxt){opSel=MAP_OPERATORS[oi];break;}}
   }
   var cc=fltCompatConns();
+  /* «Tomadas compatíveis — pelo menos»: a contagem é do LOCAL — soma
+     as fichas de todos os postos agrupados (≤15 m) — e só contam
+     fichas que obedecem aos restantes filtros ativos (conetor do
+     carro e do filtro «Conetor», potência do carregador, potência
+     efetiva, tensão, estado, operador e preço máximo). Posto fechado
+     à hora da sessão só contribui se «Fechados» estiver marcado; com
+     só «Fechados» marcado, só os fechados contribuem. plugOwn[i] =
+     fichas qualificadas do próprio posto; plugGroupTotal[chave] =
+     total do local. */
+  var plugOwn=null, plugGroupTotal=null;
+  if(hasPlugs){
+    plugOwn=[]; plugGroupTotal={};
+    for(var pi=0;pi<MAP_SITES.length;pi++){
+      var ps=MAP_SITES[pi], pn=0;
+      var pClosed=siteClosedNow(ps[0]);
+      var pStationOk=!(opSel!==null&&ps[5]!==opSel)
+        &&(!stateSel||(pClosed?wantClosed:(!wantClosed||hasStateGroups)));
+      if(pStationOk){
+        var ppts=ps[11]||[];
+        for(var pj=0;pj<ppts.length;pj++){var pp=ppts[pj];
+          if(cc.indexOf(pp[0])===-1)continue;
+          if(connSet&&!connSet[pp[0]])continue;
+          if(hasStateGroups&&!stateSet[pp[2]])continue;
+          if((hasPmin||hasPmax)&&(!pp[1]||(hasPmin&&pp[1]<pmin)
+             ||(hasPmax&&pp[1]>pmax)))continue;
+          if(hasEmin||hasEmax){
+            if(!pp[1])continue;
+            var pep=effPowerFor(CAR,pp[1],pp[7],pp[9],pp[10]).kw;
+            if((hasEmin&&pep<emin)||(hasEmax&&pep>emax))continue;
+          }
+          if((hasVmin||hasVmax)&&(!pp[9]||(hasVmin&&pp[9]<vmin)
+             ||(hasVmax&&pp[9]>vmax)))continue;
+          if(hasPrice){
+            if(pClosed)continue;
+            var ppv=pointTotalPerKwh(ps,pp);
+            if(ppv===null||ppv>priceMax)continue;
+          }
+          pn++;
+        }
+      }
+      plugOwn[pi]=pn;
+      var pk=colocKey(pi);
+      plugGroupTotal[pk]=(plugGroupTotal[pk]||0)+pn;
+    }
+  }
   var out=[];
   for(var i=0;i<MAP_SITES.length;i++){var s=MAP_SITES[i];
     if(!siteConnOk(s))continue;
@@ -19742,14 +19813,10 @@ function mapFiltered(){
       if(pv===null||pv===undefined||pv>priceMax)continue;
     }
     if(hasPmin||hasPmax||hasPlugs||stateSel||hasEmin||hasEmax||hasVmin||hasVmax){
-      var nCompat=0, nPlugs=0, okPow=false, okState=false, okEff=false, okVolt=false;
+      var nCompat=0, okPow=false, okState=false, okEff=false, okVolt=false;
       for(var j=0;j<pts.length;j++){var p=pts[j];
         if(cc.indexOf(p[0])===-1)continue;
         nCompat++;
-        /* o filtro de tomadas conta só os pontos cujo conector está
-           selecionado no filtro «Conetor» do mapa (connSet); sem nenhuma
-           caixa marcada, conta todos os pontos compatíveis com o perfil */
-        if(!connSet||connSet[p[0]])nPlugs++;
         if(stateSet&&stateSet[p[2]])okState=true;
         if((hasVmin||hasVmax)&&p[9]&&(!hasVmin||p[9]>=vmin)&&(!hasVmax||p[9]<=vmax))okVolt=true;
         if((hasPmin||hasPmax)&&p[1]){
@@ -19767,7 +19834,10 @@ function mapFiltered(){
           if((!hasEmin||epF.kw>=emin)&&(!hasEmax||epF.kw<=emax))okEff=true;
         }
       }
-      if(hasPlugs&&nPlugs<plugsMin)continue;
+      /* O posto tem de ter pelo menos uma ficha qualificada e o
+         local (postos agrupados) o total pedido. */
+      if(hasPlugs&&(!plugOwn[i]
+         ||(plugGroupTotal[colocKey(i)]||0)<plugsMin))continue;
       if(stateSel&&!codeSearch){
         if(closedNow){if(!wantClosed)continue;}
         else if(hasStateGroups){if(!okState)continue;}
@@ -26977,7 +27047,11 @@ function planSitePoints(i,s,opts,shared){
       /* perKwh/fixed do posto = mínimo no horizonte (retenção na
          pré-seleção); o custo usado na pesquisa é o do relógio de
          chegada de cada estado. */
-      info={pts:keep,ptsAll:pts,perKwh:cheap.perKwhMin,
+      /* Fichas que contam para «Tomadas compatíveis — pelo menos»:
+         as utilizáveis deste posto (compatíveis, disponíveis/em
+         utilização, preço completo, dentro da potência efetiva
+         mínima/máxima) — ptsAll, não só as retidas em keep. */
+      info={pts:keep,ptsAll:pts,nPlugs:pts.length,perKwh:cheap.perKwhMin,
             sessMins:fast.sessMins,hasDC:fast.cur==="DC",
             fixed:lowFee.fixedMin,maxEffKw:maxEffKw,
             viable:!hasTimeLimits||viablePt!=null};
@@ -27001,6 +27075,35 @@ function planSitePoints(i,s,opts,shared){
    fora o posto que os cumpre. Postos fora do corredor por desvio
    muito negativo ficam em excludedNeg (sem pontos calculados), para
    o cartão poder explicar porque um posto barato próximo não entra. */
+/* Fichas qualificadas do LOCAL de um posto: soma planSitePoints de
+   todos os postos agrupados (≤15 m), com a repartição por posto para
+   a pesquisa poder descontar os fechados à hora de chegada. */
+function planPlugGroup(i,opts,shared){
+  if(!COLOCATED||!Object.keys(COLOCATED).length)COLOCATED=buildColocated();
+  var grp=(COLOCATED&&COLOCATED[i])||[i], out=[], total=0;
+  grp.forEach(function(j){
+    var inf=planSitePoints(j,MAP_SITES[j],opts,shared);
+    var n=inf?(inf.nPlugs!=null?inf.nPlugs:(inf.ptsAll||[]).length):0;
+    if(n>0){out.push({code:MAP_SITES[j][0],n:n});total+=n;}
+  });
+  return {total:total,parts:out};
+}
+/* Fichas qualificadas abertas durante a sessão: desconta os postos
+   do local fechados à chegada (horário conhecido, planHoursCheck). */
+function planStopPlugCount(st,opts,arriveElapsed,mins){
+  var parts=st.plugGroup;
+  if(!parts||!parts.length){
+    var n=st.nPlugsGroup!=null?st.nPlugsGroup
+      :(st.ptsAll?st.ptsAll.length:(st.pts||[]).length);
+    return planHoursCheck(st.s[0],opts,arriveElapsed,mins).ok?n:0;
+  }
+  var total=0;
+  parts.forEach(function(part){
+    if(planHoursCheck(part.code,opts,arriveElapsed,mins).ok)
+      total+=part.n;
+  });
+  return total;
+}
 function planCandidates(resA,resB,D,ED,tD,minEffKw,opts,shared,tollD,tollKnownD,tollUnknownKmD){
   return planDriveSync(planCandidatesGen(resA,resB,D,ED,tD,minEffKw,
     opts,shared,tollD,tollKnownD,tollUnknownKmD));
@@ -27073,6 +27176,16 @@ function* planCandidatesGen(resA,resB,D,ED,tD,minEffKw,opts,shared,tollD,tollKno
     }
     var info=planSitePoints(i,s,opts,shared);
     if(!info)continue;
+    /* «Tomadas compatíveis — pelo menos»: limite duro, como a
+       potência efetiva mínima — o local (postos agrupados) tem de
+       somar o total pedido em fichas qualificadas; a pesquisa ainda
+       desconta os fechados à chegada (planStopPlugCount). */
+    var plugGroup=null, nPlugsGroup=null;
+    if(opts.minPlugs!=null&&opts.minPlugs>0){
+      var pg=planPlugGroup(i,opts,shared);
+      if(pg.total<opts.minPlugs)continue;
+      plugGroup=pg.parts; nPlugsGroup=pg.total;
+    }
     
     var compromise=objective==="time"
       ? minPerEur*(info.fixed+Math.max(0,edet)*info.perKwh+tollDet)
@@ -27091,6 +27204,7 @@ function* planCandidatesGen(resA,resB,D,ED,tD,minEffKw,opts,shared,tollD,tollKno
                pts:info.pts,ptsAll:info.ptsAll,perKwh:info.perKwh,
                sessMins:info.sessMins,hasDC:info.hasDC,
                fixed:info.fixed,maxEffKw:info.maxEffKw,
+               plugGroup:plugGroup,nPlugsGroup:nPlugsGroup,
                compromise:compromise,
                small:info.fixed+5*info.perKwh
                      +Math.max(0,edet)*info.perKwh+tollDet,
@@ -27909,6 +28023,13 @@ function* planSearchGen(stops,D,ED,tD,objective,opts){
              é por alvo). Nunca relaxado: não entra em limitKeys. */
           if(!planHoursCheck(st.s[0],opts,arriveElapsed,ch.mins).ok)
             return;
+          /* «Tomadas compatíveis — pelo menos» à chegada: fichas
+             qualificadas do local abertas durante a sessão. Nunca
+             relaxado (não entra em limitKeys), como os horários. */
+          if(opts.minPlugs!=null&&opts.minPlugs>0
+             &&planStopPlugCount(st,opts,arriveElapsed,ch.mins)
+                <opts.minPlugs)
+            return;
           var wait=ch.mins+PLAN_STOP_OVERHEAD_MIN;
           if(opts.minStopMin!=null&&wait<opts.minStopMin-1e-9)return;
           if(opts.maxStopMin!=null&&wait>opts.maxStopMin)return;
@@ -28009,6 +28130,7 @@ function planSearchWithRelax(stops,D,ED,tD,objective,opts){
        legBandKm:opts.legBandKm,legKeep:opts.legKeep,
        paretoCap:opts.paretoCap,targetCap:opts.targetCap,
        exactTargets:opts.exactTargets,targetStep:opts.targetStep,ubAdj:ub,
+       minPlugs:opts.minPlugs,
        tollD:opts.tollD,tollKnownD:opts.tollKnownD,
        tollUnknownKmD:opts.tollUnknownKmD,
        departMin:opts.departMin,departWeekend:opts.departWeekend,
@@ -29086,6 +29208,14 @@ function planExplainCheap(corridor,plan,opts){
         +" teria de sair a ~"+Math.round(needExit)
         +"%, acima do máximo de "+fmtNum(capSoc)
         +"% durante a viagem");
+    if(opts.minPlugs!=null&&opts.minPlugs>0){
+      var pgx=c.plugGroup?{total:c.nPlugsGroup}
+        :planPlugGroup(c.i,opts,corridor.cand.shared);
+      if(pgx.total<opts.minPlugs)
+        reasons.push("o local só tem "+pgx.total
+          +" tomada(s) compatível(is) dentro dos limites, abaixo das "
+          +opts.minPlugs+" pedidas");
+    }
     var hrs=planHoursCheck(c.s[0],opts,insElapsed,insMins);
     if(!hrs.ok){
       var ivTxt=hrs.intervals&&hrs.intervals.length
@@ -29747,6 +29877,7 @@ function planRun(){
   var tradeoffTimeRaw=document.getElementById("plan-tradeoff-time").value.trim().replace(",",".");
   var minEffKwRaw=document.getElementById("plan-min-effkw").value.trim().replace(",",".");
   var maxEffKwRaw=document.getElementById("plan-max-effkw").value.trim().replace(",",".");
+  var minPlugsRaw=document.getElementById("plan-min-plugs").value.trim();
   var minSocRaw=document.getElementById("plan-min-soc").value.trim().replace(",",".");
   var maxSocRaw=document.getElementById("plan-max-soc").value.trim().replace(",",".");
   var maxStop=maxStopRaw===""?null:parseFloat(maxStopRaw);
@@ -29759,6 +29890,7 @@ function planRun(){
   var eurPerMin=eurPerHour/60;
   var minEffKw=minEffKwRaw===""?null:parseFloat(minEffKwRaw);
   var maxEffKw=maxEffKwRaw===""?null:parseFloat(maxEffKwRaw);
+  var minPlugs=minPlugsRaw===""?null:parseFloat(minPlugsRaw);
   var minSoc=minSocRaw===""?null:parseFloat(minSocRaw);
   var maxSoc=maxSocRaw===""?null:parseFloat(maxSocRaw);
   if(!(destMin>=0&&destMin<=100)){planFieldError("plan-min-arrival","Indique a bateria mínima desejada à chegada entre 0% e 100%.");return;}
@@ -29780,6 +29912,7 @@ function planRun(){
   if(minEffKw!=null&&!(minEffKw>0)){planFieldError("plan-min-effkw","A potência mínima efetiva tem de ser maior que zero, ou ficar vazia (sem mínimo).");return;}
   if(maxEffKw!=null&&!(maxEffKw>0)){planFieldError("plan-max-effkw","A potência máxima efetiva tem de ser maior que zero, ou ficar vazia (sem máximo).");return;}
   if(minEffKw!=null&&maxEffKw!=null&&minEffKw>maxEffKw){planFieldError("plan-min-effkw","A potência mínima efetiva não pode ser maior que a máxima.");return;}
+  if(minPlugs!=null&&!(minPlugs>=1&&Math.floor(minPlugs)===minPlugs)){planFieldError("plan-min-plugs","O número mínimo de tomadas compatíveis tem de ser um inteiro de 1 para cima, ou ficar vazio (sem mínimo).");return;}
   if(minSoc!=null&&!(minSoc>=0&&minSoc<=100)){planFieldError("plan-min-soc","A bateria mínima durante a viagem tem de estar entre 0% e 100%, ou ficar vazia (sem mínimo).");return;}
   if(maxSoc!=null&&!(maxSoc>=0&&maxSoc<=100)){planFieldError("plan-max-soc","A bateria máxima durante a viagem tem de estar entre 0% e 100%, ou ficar vazia (sem máximo).");return;}
   if(minSoc!=null&&maxSoc!=null&&minSoc>=maxSoc){planFieldError("plan-min-soc","A bateria mínima durante a viagem tem de ser menor que a máxima.");return;}
@@ -29813,7 +29946,7 @@ function planRun(){
   var opts={battNow:battNow,destMin:destMin,maxStopMin:maxStop,maxTotalMin:maxTotal,
             minTotalMin:minTotal,
             minStopMin:minStop,maxStops:maxStops,
-            eurPerMin:eurPerMin,minPerEur:minPerEur,minEffKw:minEffKw,maxEffKw:maxEffKw,
+            eurPerMin:eurPerMin,minPerEur:minPerEur,minEffKw:minEffKw,maxEffKw:maxEffKw,minPlugs:minPlugs,
             minSoc:minSoc,maxSoc:maxSoc,objective:objective,
             departMin:depClock.min,departWeekend:depClock.weekend,
             departDow:depClock.dow,departEpochDay:depClock.epochDay,
@@ -30064,9 +30197,12 @@ function planRun(){
                 +fmtNum(minEffKw)+' kW':'')
               +(maxEffKw!=null?' com potência efetiva de no máximo '
                 +fmtNum(maxEffKw)+' kW':'')
+              +(minPlugs!=null?' em locais com pelo menos '
+                +minPlugs+' tomadas compatíveis':'')
               +'. Verifique a bateria, os conectores do carro'
               +(minEffKw!=null?', reduza a potência mínima efetiva':'')
               +(maxEffKw!=null?', aumente a potência máxima efetiva':'')
+              +(minPlugs!=null?', reduza o número mínimo de tomadas compatíveis':'')
               +((minSoc!=null||maxSoc!=null)
                 ?', alargue a janela de bateria durante a viagem':'')
               +' ou reduza o mínimo desejado à chegada.',
@@ -33669,6 +33805,28 @@ function planOpenSite(i){
   });
   if(planMaxEff)planMaxEff.addEventListener("input",syncPlanMaxEffChips);
   syncPlanMaxEffChips();
+  var planPlugs=document.getElementById("plan-min-plugs");
+  var planPlugsChips=[["plan-chip-plugs-2","2"],["plan-chip-plugs-3","3"],
+                      ["plan-chip-plugs-4","4"],["plan-chip-plugs-5","5"]];
+  function syncPlanPlugsChips(){
+    var v=planPlugs?parseFloat(planPlugs.value):NaN;
+    planPlugsChips.forEach(function(pair){
+      var b=document.getElementById(pair[0]);
+      if(b)b.setAttribute("aria-pressed",
+                           v===parseFloat(pair[1])?"true":"false");
+    });
+  }
+  planPlugsChips.forEach(function(pair){
+    var b=document.getElementById(pair[0]); if(!b)return;
+    b.addEventListener("click",function(){
+      if(!planPlugs)return;
+      planPlugs.value=(parseFloat(planPlugs.value)===parseFloat(pair[1]))
+        ? "" : pair[1];
+      syncPlanPlugsChips();
+    });
+  });
+  if(planPlugs)planPlugs.addEventListener("input",syncPlanPlugsChips);
+  syncPlanPlugsChips();
   /* «Tempo máximo de cálculo»: ao sair do campo, mostra o valor
      efetivo (negativo/texto volta aos 10 s, mínimo 0,1 s). */
   var planTimeLimit=document.getElementById("plan-time-limit");
