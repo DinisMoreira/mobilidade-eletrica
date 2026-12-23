@@ -14,8 +14,10 @@ permissions:
   id-token: write   # exigido pelo actions/deploy-pages
 
 # Nunca duas sondagens ao mesmo tempo; a seguinte espera (não cancela).
+# Mesmo grupo do deploy por push: sondagem e deploy nunca se sobrepoem
+# (um deploy antigo nao pode apagar um live.json acabado de gerar).
 concurrency:
-  group: poll-mobie
+  group: pages
   cancel-in-progress: false
 
 jobs:
