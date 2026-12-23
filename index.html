@@ -1459,16 +1459,16 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
   <!-- INÍCIO -->
   <section class="view active" id="view-inicio" role="tabpanel" aria-labelledby="tab-inicio">
     <div class="card">
-      <h2>Estado da rede às 07:30 de 23 de dezembro</h2>
+      <h2 id="home-state-title">Estado da rede às 07:30 de 23 de dezembro</h2>
       <div class="stack" aria-hidden="true">
-        <div style="width:79.3%;background:#0a7a5c"></div>
-        <div style="width:7.3%;background:#e8a317"></div>
-        <div style="width:13.4%;background:#b3372c"></div>
+        <div id="home-bar-avail" style="width:79.3%;background:#0a7a5c"></div>
+        <div id="home-bar-chg" style="width:7.3%;background:#e8a317"></div>
+        <div id="home-bar-unavail" style="width:13.4%;background:#b3372c"></div>
       </div>
       <div class="legend">
-        <span><span class="dot" style="background:#0a7a5c"></span>Disponíveis — 15 995</span>
-        <span><span class="dot" style="background:#e8a317"></span>Em utilização — 1 481</span>
-        <span><span class="dot" style="background:#b3372c"></span>Indisponíveis ou desconhecidos — 2 699</span>
+        <span><span class="dot" style="background:#0a7a5c"></span>Disponíveis — <span id="home-leg-avail">15 995</span></span>
+        <span><span class="dot" style="background:#e8a317"></span>Em utilização — <span id="home-leg-chg">1 481</span></span>
+        <span><span class="dot" style="background:#b3372c"></span>Indisponíveis ou desconhecidos — <span id="home-leg-unavail">2 699</span></span>
       </div>
       <details class="more"><summary>Saber mais sobre os totais e o estado da rede</summary><p class="small">Os números são uma fotografia de 23 dez 2026 (07:30 UTC) — o estado muda ao longo do dia. A repartição acima soma 20 175 pontos; o mapa cobre os 9 060 locais do inventário de 23 dez (20 175 pontos, 20 169 com potência registada).</p></details>
       <p class="small live-fresh" aria-live="polite"></p>
@@ -22276,6 +22276,15 @@ function computeHomeKpiCounts(){
   kpiSet("kpi-sites",fmt(MAP_SITES.length));
   kpiSet("kpi-points",fmt(pts));
   kpiSet("kpi-localities",fmt(Object.keys(locs).length));
+  var _ht=document.getElementById("home-state-title");
+  if(_ht)_ht.textContent="Estado da rede às "+stateClock();
+  [["home-bar-avail",avail],["home-bar-chg",chg],["home-bar-unavail",unavail]].forEach(function(pr){
+    var e=document.getElementById(pr[0]);
+    if(e)e.style.width=(pts?(100*pr[1]/pts):0).toFixed(1)+"%";
+  });
+  [["home-leg-avail",avail],["home-leg-chg",chg],["home-leg-unavail",unavail]].forEach(function(pr){
+    var e=document.getElementById(pr[0]); if(e)e.textContent=fmt(pr[1]);
+  });
   kpiSet("kpi-now-when","Estado às "+stateClock()
     +(closedPts?" · fechados à hora da sessão contam como indisponíveis":""));
   kpiSet("kpi-avail",fmt(avail));
@@ -22763,6 +22772,38 @@ function renderLiveFresh(){
 function applyLiveStatus(data){
   if(!data||typeof data!=="object")return 0;
   var changed=0;
+  /* live.json do tracker: {meta:{...},points:{<id do ponto>:{s,...}}} —
+     pontos identificados diretamente pelo id, sem agrupar por posto. */
+  if(data.points&&typeof data.points==="object"){
+    var byPid=data.points;
+    if(MAP_SITES){
+      MAP_SITES.forEach(function(s){
+        var pts=s[11]||[], nav=0;
+        pts.forEach(function(p){
+          var r=p[8]?byPid[p[8]]:null;
+          if(r&&r.s&&r.s!==p[2]){p[2]=r.s; changed++;}
+          if(p[2]==="available")nav++;
+        });
+        s[8]=nav;
+      });
+    }else{
+      LIVE_PENDING=data;
+    }
+    if(typeof STATIONS!=="undefined"){
+      STATIONS.forEach(function(st){
+        st.pontos.forEach(function(p){
+          if(!p.pids||!p.pids.length)return;
+          var ss=[], ok=true;
+          p.pids.forEach(function(id){var r=byPid[id]; if(!r||!r.s)ok=false; else ss.push(r.s);});
+          if(!ok||!ss.length)return;
+          for(var k=1;k<ss.length;k++)if(ss[k]!==ss[0])return;
+          if(ss[0]!==p.raw){p.raw=ss[0]; p.estado=STATUS_PT[ss[0]]||ss[0]; changed++;}
+        });
+      });
+    }
+    if(MAP_SITES)computeHomeKpiCounts();
+    return changed;
+  }
   if(MAP_SITES){
     MAP_SITES.forEach(function(s){
       var rec=data[s[0]]; if(!rec||!rec.points)return;
@@ -22796,6 +22837,26 @@ function applyLiveStatus(data){
 function fetchLiveStatus(){
   if(!LIVE_STATUS_URL)return;
   var base=LIVE_STATUS_URL.replace(/\/+$/,"");
+  /* live.json do tracker (ficheiro unico com meta+points), servido na
+     mesma origem no site publicado. */
+  if(/\.json($|\?)/.test(base)){
+    fetch(base,{cache:"no-cache"})
+     .then(function(r){if(!r.ok)throw new Error("live"); return r.json();})
+     .then(function(data){
+       if(data&&data.meta&&(data.meta.publicationTime||data.meta.generated))
+         LIVE_META={publicationTime:data.meta.publicationTime||null,
+                    fetchedAt:data.meta.generated||null};
+       var n=applyLiveStatus(data);
+       if(n>0&&MAP_SITES){
+         refreshPriceData(); renderMapCount();
+         if(mapInitDone)mountMainMap();
+         if(mapSelIdx>-1)showMapDetail(mapSelIdx);
+       }
+       renderLiveFresh();
+     })
+     .catch(function(){ renderLiveFresh(); });
+    return;
+  }
   fetch(base+"/status-meta.json").then(function(r){if(!r.ok)throw new Error("meta"); return r.json();})
    .then(function(meta){
      if(meta&&(meta.publicationTime||meta.fetchedAt))LIVE_META={publicationTime:meta.publicationTime||null,fetchedAt:meta.fetchedAt||null};
