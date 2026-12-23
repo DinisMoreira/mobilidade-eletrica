@@ -550,6 +550,9 @@ details.pts-more[open] .pts-more-chev{transform:rotate(90deg)}
 details.pts-more:not([open]) .pts-less-label{display:none}
 details.pts-more[open] .pts-more-label{display:none}
 details.pts-more .pt-list{margin:0}
+details.sites-more{margin:-10px 0 18px}
+details.sites-more[open]>.site-list{order:1}
+details.sites-more .site-list{margin:0}
 /* Seletor «Neste local: N postos»: postos a ≤15 m uns dos outros
    ficam sobrepostos no mapa (só um marcador é clicável), por isso o
    detalhe lista todos os postos do local para alternar entre eles. */
@@ -10437,7 +10440,7 @@ function sessSummaryHTML(totalHTML,mins,energyKwh,effKw){
    €0,000/min e €0,00 de taxas fixas. Nos pontos de preço incompleto, o
    segmento do posto, o dos impostos (o IVA depende do operador) e os
    três indicadores são limites inferiores («desde»). */
-var COST_DETAIL_OPEN=false, COLOC_MORE_OPEN=false, POINTS_MORE_OPEN=false;
+var COST_DETAIL_OPEN=false, COLOC_MORE_OPEN=false, POINTS_MORE_OPEN=false, SITES_MORE_OPEN=false;
 function compBlockHTML(parts,total,perKwh,perMin,fixed,desde,blended){
   var segs="",legs="",aria=[];
   parts.forEach(function(p){
@@ -20174,7 +20177,13 @@ function colocatedHTML(i){
   var out='<div class="coloc-section"><h3>Neste local: '+grp.length+' postos</h3>'
    +'<details class="more coloc-more"'+(COLOC_MORE_OPEN?' open':'')+'><summary>Sobre os postos neste local</summary><p class="small">Estes postos estão no mesmo local: no mapa abre o mais barato por kWh (em empate, o com mais fichas livres). Toque num posto para ver os seus detalhes.</p></details>'
    +'<div class="site-list" role="group" aria-label="Postos neste local — toque num posto para ver os seus detalhes">';
-  grp.forEach(function(j){
+  /* Mais de 3 postos no local: 3 visíveis e os restantes num expander
+     para expandir/colapsar, como nos pontos (pedido do Dinis, 23 dez
+     2026). Se o selecionado estiver nos restantes, o resumo avisa.
+     Expandido pelo utilizador, mantém-se expandido ao redesenhar o
+     mesmo local (SITES_MORE_OPEN). */
+  var rowHTML=function(j){
+    var out="";
     var t=MAP_SITES[j], sel=j===i, fora=!!(filt&&!filt[j]);
     /* Fechado à hora da sessão: continua listado com o seu preço,
        mas marcado fechado — nunca é o marcador de topo mais barato
@@ -20191,8 +20200,21 @@ function colocatedHTML(i){
      +(fora?'<span class="badge">fora dos filtros atuais</span>':'')
      +'<span class="pt-action" aria-hidden="true">'+(sel?'✓ Selecionado':'Ver detalhes ›')+'</span>'
      +'</button>';
-  });
-  return out+'</div></div>';
+    return out;
+  };
+  out+=grp.slice(0,3).map(rowHTML).join("")+'</div>';
+  var rest=grp.slice(3);
+  if(rest.length){
+    var selHidden=grp.indexOf(i)>=3;
+    out+='<details class="pts-more sites-more"'+(SITES_MORE_OPEN?' open':'')+'>'
+     +'<summary><span class="pts-more-label">Ver restantes '+rest.length+(rest.length===1?' posto':' postos')+(selHidden?' (inclui o selecionado)':'')+'</span>'
+     +'<span class="pts-less-label">Mostrar menos postos</span>'
+     +'<span class="pts-more-chev" aria-hidden="true">›</span></summary>'
+     +'<div class="site-list" role="group" aria-label="Restantes postos neste local">'
+     +rest.map(rowHTML).join("")
+     +'</div></details>';
+  }
+  return out+'</div>';
 }
 function showMapDetail(i,coloc){
   var s=MAP_SITES[i]; if(!s)return;
@@ -20215,6 +20237,10 @@ function showMapDetail(i,coloc){
   var _prevPtsMore=document.querySelector("#map-detail details.pts-more");
   POINTS_MORE_OPEN=!!(_prevPtsMore&&_prevPtsMore.open
     &&!_prevPtsMore.classList.contains("anim-close")&&i===lastMapSite);
+  var _prevSitesMore=document.querySelector("#map-detail details.sites-more");
+  SITES_MORE_OPEN=!!(_prevSitesMore&&_prevSitesMore.open
+    &&!_prevSitesMore.classList.contains("anim-close")
+    &&(i===lastMapSite||(COLOCATED[lastMapSite]||[]).indexOf(i)>=0));
   if(i!==lastMapSite){lastMapSite=i; var fcOpen=defaultPoint(s); mapSelPoint=fcOpen>=0?fcOpen:0; mapSelManual=false;}
   else if(!mapSelManual){var fcKeep=defaultPoint(s); if(fcKeep>=0)mapSelPoint=fcKeep;}
   /* Ponto selecionado válido antes de montar o corpo: o aviso de
