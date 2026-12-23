@@ -1450,7 +1450,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
   <div class="hero-card">
     <h1>Mobilidade elétrica em Portugal</h1>
     <p class="lede">Postos de carregamento com o preço total estimado para o seu carro, estradas e portagens, e planeamento de viagens em Portugal.</p>
-    <span class="stamp mono">Estado: 23 dez 2026, 07:30 · Inventário e tarifas: 23 dez 2026</span>
+    <span class="stamp mono" id="state-stamp">Estado: 23 dez 2026, 07:30 · Inventário e tarifas: 23 dez 2026</span>
   </div>
 
   <div class="nav-shell"><nav class="tabs" role="tablist" aria-label="Secções">
@@ -22955,14 +22955,23 @@ function liveAgeMin(){
 function renderLiveFresh(){
   var age=liveAgeMin(), txt;
   if(age===null)txt="Estado: não foi possível determinar a idade dos dados de estado.";
-  else if(age<1)txt="Estado atualizado há menos de 1 min (feed MOBI.E publicado às "+stateClock()+" UTC).";
-  else if(age<60)txt="Estado atualizado há "+age+" min (feed MOBI.E publicado às "+stateClock()+" UTC).";
+  else if(age<1)txt="Estado atualizado há menos de 1 min (feed MOBI.E publicado às "+stateClock()+" UTC; publica de 5 em 5 min).";
+  else if(age<60)txt="Estado atualizado há "+age+" min (feed MOBI.E publicado às "+stateClock()+" UTC; publica de 5 em 5 min).";
   else txt="Estado atualizado há "+Math.floor(age/60)+" h "+("0"+(age%60)).slice(-2)+" min (feed MOBI.E publicado às "+stateClock()+" UTC).";
   document.querySelectorAll(".live-fresh").forEach(function(e){e.textContent=txt;});
   var stale=age!==null&&age>15&&(LIVE_FIRST_DONE||Date.now()-LIVE_START>10000);
   document.querySelectorAll(".live-stale").forEach(function(e){e.style.display=stale?"block":"none";});
   document.querySelectorAll(".live-when").forEach(function(e){e.textContent=stateClock();});
-  
+  var _stamp=document.getElementById("state-stamp");
+  if(_stamp){
+    var _t=LIVE_META?Date.parse(LIVE_META.publicationTime||LIVE_META.fetchedAt||""):NaN;
+    if(!isNaN(_t)){
+      var _d=new Date(_t),_mon=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+      _stamp.textContent="Estado: "+_d.getUTCDate()+" "+_mon[_d.getUTCMonth()]+" "+_d.getUTCFullYear()+", "
+        +("0"+_d.getUTCHours()).slice(-2)+":"+("0"+_d.getUTCMinutes()).slice(-2)
+        +" · Inventário e tarifas: 23 dez 2026";
+    }
+  }
   if(!SESSION_TOUCHED&&MAP_SITES
      &&typeof refreshHoursBanner==="function")refreshHoursBanner();
   if(!SESSION_TOUCHED&&MAP_SITES&&typeof hoursClosedSetSig==="function"){
