@@ -1,0 +1,68 @@
+name: Poll MOBI.E status
+
+# Sondagem de 5 em 5 minutos (mínimo do GitHub Actions), desfasada do
+# início da hora (minutos 2,7,12,...) para fugir ao pico de carga em que
+# o GitHub atrasa ou descarta execuções agendadas.
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # commit do estado para a branch `data`
+  pages: write      # deploy do live.json no GitHub Pages
+  id-token: write   # exigido pelo actions/deploy-pages
+
+# Nunca duas sondagens ao mesmo tempo; a seguinte espera (não cancela).
+concurrency:
+  group: poll-mobie
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout (branch principal)
+        uses: actions/checkout@v4
+
+      - name: Obter estado anterior (branch data, se existir)
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth 1 origin data
+            git show FETCH_HEAD:state.json > state/state.json || echo '{}' > state/state.json
+          else
+            echo "branch data ainda não existe — primeira execução"
+            echo '{}' > state/state.json
+          fi
+
+      - name: Sondar MOBI.E e atualizar transições
+        run: |
+          mkdir -p _site
+          cp index.html icon.webp _site/ && cp -r assets _site/
+          python3 tracker.py --state state/state.json --out-dir _site
+
+      - name: Guardar estado (branch data, um único commit)
+        run: |
+          cd state
+          git init -q -b data
+          git config user.name "ev-charging-pt tracker"
+          git config user.email "tracker@users.noreply.github.com"
+          git add state.json
+          git commit -q -m "state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -q --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:data
+
+      - name: Publicar live.json no GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
