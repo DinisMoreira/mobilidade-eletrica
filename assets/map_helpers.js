@@ -38,7 +38,7 @@ var MapHelpers = (() => {
     var loaded = false;
     var pendingVis = {};
     var selected = -1;
-    var popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
+    var popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, maxWidth: "min(340px, calc(100vw - 32px))" });
 
     map.on("error", function (e) {
       if (!loaded && onUnavailable) onUnavailable(e && e.error);
