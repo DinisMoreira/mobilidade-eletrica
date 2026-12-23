@@ -19818,8 +19818,12 @@ var lastMapSite=-1, mapSelPoint=0, mapSelManual=false;
    na hora (um só posto) para nunca usar preços de um perfil anterior. */
 function firstCompatPoint(s){
   var pts=(s&&s[11])||[];
-  for(var j=0;j<pts.length;j++)if(carHasConn(pts[j][0]))return j;
-  return -1;
+  var first=-1;
+  for(var j=0;j<pts.length;j++)if(carHasConn(pts[j][0])){
+    if(pts[j][2]==="available")return j;
+    if(first<0)first=j;
+  }
+  return first;
 }
 function defaultPoint(s){
   var info=sitePriceInfo(s);
@@ -20092,7 +20096,7 @@ function colocatedHTML(i){
   var filt=null;
   try{ filt={}; mapFiltered().forEach(function(j){filt[j]=true;}); }catch(e){ filt=null; }
   var out='<div class="coloc-section"><h3>Neste local: '+grp.length+' postos</h3>'
-   +'<details class="more coloc-more"'+(COLOC_MORE_OPEN?' open':'')+'><summary>Sobre os postos neste local</summary><p class="small">Estes postos estão no mesmo local: no mapa abre o mais barato por kWh. Toque num posto para ver os seus detalhes.</p></details>'
+   +'<details class="more coloc-more"'+(COLOC_MORE_OPEN?' open':'')+'><summary>Sobre os postos neste local</summary><p class="small">Estes postos estão no mesmo local: no mapa abre o mais barato por kWh (em empate, o com mais fichas livres). Toque num posto para ver os seus detalhes.</p></details>'
    +'<div class="site-list" role="group" aria-label="Postos neste local — toque num posto para ver os seus detalhes">';
   grp.forEach(function(j){
     var t=MAP_SITES[j], sel=j===i, fora=!!(filt&&!filt[j]);
@@ -22227,8 +22231,8 @@ function sitePriceInfo(s){
         /* preço misturado (tudo incluído): o €/kWh do mapa e do filtro de
            preço é a taxa misturada com IVA — não depende de mais nada */
         var bp=F.blended*(F.blendedVat?1:(1+iva.rate));
-        if(best===null||bp<best){best=bp;bestEffPt=j;}
-        if(bestTotal===null||bp<bestTotal){bestTotal=bp;bestTotalPt=j;}
+        if(best===null||bp<best||(bp===best&&p[2]==="available"&&pts[bestEffPt][2]!=="available")){best=bp;bestEffPt=j;}
+        if(bestTotal===null||bp<bestTotal||(bp===bestTotal&&p[2]==="available"&&pts[bestTotalPt][2]!=="available")){bestTotal=bp;bestTotalPt=j;}
         return;
       }
       var inc=priceIncomplete(F);
@@ -22239,11 +22243,11 @@ function sitePriceInfo(s){
         var opEff=(c.total+F.act)/c.energy;
         var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act);
         if(inc){
-          if(bestInc===null||opEff<bestInc){bestInc=opEff;bestIncEffPt=j;}
-          if(t&&(bestIncTotal===null||t.perKwh<bestIncTotal)){bestIncTotal=t.perKwh;bestIncTotalPt=j;}
+          if(bestInc===null||opEff<bestInc||(opEff===bestInc&&p[2]==="available"&&pts[bestIncEffPt][2]!=="available")){bestInc=opEff;bestIncEffPt=j;}
+          if(t&&(bestIncTotal===null||t.perKwh<bestIncTotal||(t.perKwh===bestIncTotal&&p[2]==="available"&&pts[bestIncTotalPt][2]!=="available"))){bestIncTotal=t.perKwh;bestIncTotalPt=j;}
         }else{
-          if(best===null||opEff<best){best=opEff;bestEffPt=j;}
-          if(t&&(bestTotal===null||t.perKwh<bestTotal)){bestTotal=t.perKwh;bestTotalPt=j;}
+          if(best===null||opEff<best||(opEff===best&&p[2]==="available"&&pts[bestEffPt][2]!=="available")){best=opEff;bestEffPt=j;}
+          if(t&&(bestTotal===null||t.perKwh<bestTotal||(t.perKwh===bestTotal&&p[2]==="available"&&pts[bestTotalPt][2]!=="available"))){bestTotal=t.perKwh;bestTotalPt=j;}
         }
       }
     }
@@ -22265,7 +22269,10 @@ function incPriceOf(info){return info.incTotal!==null&&info.incTotal!==undefined
    com preço incompleto («desde»), 2 operacional sem preço calculável,
    3 não operacional com preço completo, 4 não operacional só com
    incompleto, 5 sem preço nem pontos operacionais. Dentro do escalão,
-   menor €/kWh primeiro; em empate, o primeiro do grupo. */
+   menor €/kWh primeiro; em empate de preço, o posto com mais fichas
+   compatíveis livres (depois, maior proporção de fichas livres) fica
+   por cima — um posto todo ocupado não tapa outro ao mesmo preço com
+   fichas livres; persistindo o empate, o primeiro do grupo. */
 function siteCheapestRank(info){
   if(!info)return [5,0];
   var pv=priceOf(info), ipv=incPriceOf(info);
@@ -22279,9 +22286,38 @@ function siteCheapestRank(info){
 /* Chave de desenho do disco do marcador (circle-sort-key do MapLibre:
    maior desenha por cima): escalão melhor e preço menor ficam por cima
    dos restantes, com as cores desse posto. */
+/* Fichas compatíveis livres de um posto (as que contam para o preço e
+   para o interior do marcador); fechado à hora da sessão conta zero.
+   Devolve [livres, proporção de livres entre os compatíveis]. */
+function siteFreeCompat(i){
+  var s=MAP_SITES&&MAP_SITES[i];
+  if(!s||siteClosedNow(s[0]))return [0,0];
+  var free=0, compat=0;
+  (s[11]||[]).forEach(function(p){
+    if(!carHasConn(p[0]))return;
+    compat++;
+    if(p[2]==="available")free++;
+  });
+  return [free,compat?free/compat:0];
+}
+/* Comparação completa do topo de um local: escalão, €/kWh, fichas
+   livres, proporção livre. true se a fica por cima de b. */
+function siteTopsColoc(a,b){
+  var ra=siteCheapestRank(PRICE_INFO&&PRICE_INFO[a]);
+  var rb=siteCheapestRank(PRICE_INFO&&PRICE_INFO[b]);
+  if(ra[0]!==rb[0])return ra[0]<rb[0];
+  if(ra[1]!==rb[1])return ra[1]<rb[1];
+  var fa=siteFreeCompat(a), fb=siteFreeCompat(b);
+  if(fa[0]!==fb[0])return fa[0]>fb[0];
+  return fa[1]>fb[1];
+}
 function siteMarkerSortKey(i){
   var r=siteCheapestRank(PRICE_INFO&&PRICE_INFO[i]);
-  return (5-r[0])*1000-r[1];
+  var f=siteFreeCompat(i);
+  /* O bónus de fichas livres é minúsculo face a qualquer diferença de
+     preço real: só desempata preços iguais (diferenças <0,00001 €/kWh
+     contam como empate para o desenho). */
+  return (5-r[0])*1000-r[1]+f[0]*1e-7+f[1]*1e-9;
 }
 function refreshPriceData(){
   PRICE_INFO=null; PRICE_SCALE=null; PRICE_RANGE=null;
@@ -22657,8 +22693,7 @@ function mountMainMap(resetView){
   mapPlaceIdx.forEach(function(i){
     var k=colocKey(i), cur=cheapestColoc[k];
     if(cur===undefined){cheapestColoc[k]=i;return;}
-    var a=siteCheapestRank(PRICE_INFO&&PRICE_INFO[i]), b=siteCheapestRank(PRICE_INFO&&PRICE_INFO[cur]);
-    if(a[0]<b[0]||(a[0]===b[0]&&a[1]<b[1]))cheapestColoc[k]=i;
+    if(siteTopsColoc(i,cur))cheapestColoc[k]=i;
   });
   var overlays=[];
   if(PRICE_INFO){
