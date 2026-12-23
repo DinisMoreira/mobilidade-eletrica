@@ -290,6 +290,8 @@ def main(argv=None):
     ap.add_argument("--now", type=int, default=None,
                     help="epoch UTC a usar como agora (testes)")
     ap.add_argument("--retries", type=int, default=3)
+    ap.add_argument("--timeout", type=int, default=120,
+                    help="timeout de cada GET ao feed (s)")
     ap.add_argument("--poll-interval", type=int, default=300,
                     help="intervalo de sondagem (s) declarado no live.json")
     args = ap.parse_args(argv)
@@ -308,9 +310,10 @@ def main(argv=None):
         points = None
         for attempt in range(1, args.retries + 1):
             tmp_path = None
+            fetch_t0 = time.time()
             try:
                 kind, new_etag, tmp_path, nbytes = fetch(
-                    args.url, state.get("etag"))
+                    args.url, state.get("etag"), timeout=args.timeout)
                 if kind == "unchanged":
                     # Observámos: nada mudou. Atualiza last_poll (para a
                     # deteção de gaps) e regenera o output com o estado.
@@ -322,7 +325,8 @@ def main(argv=None):
                         log("304 sem snapshot anterior utilizável — abortar")
                         return 1
                     break
-                log(f"descarregado: {nbytes/1e6:.1f} MB")
+                log(f"descarregado: {nbytes/1e6:.1f} MB em "
+                    f"{time.time()-fetch_t0:.0f} s")
                 publication = publication_time(tmp_path) or publication
                 parsed = parse_status_xml(tmp_path)
                 if len(parsed) < MIN_SITES:
@@ -343,6 +347,8 @@ def main(argv=None):
                 "estado/output intactos")
             return 1
 
+    if not args.now:
+        now = int(time.time())
     # Guardar as tarifas no estado para o caminho 304 conseguir
     # regenerar o output sem ir à rede outra vez.
     state, stats = update_state(state, points, now)
