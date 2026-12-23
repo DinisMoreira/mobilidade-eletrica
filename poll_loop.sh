@@ -46,19 +46,27 @@ publish() {
 }
 
 while [ "$(date +%s)" -lt "$END" ]; do
+  # Alinhar ao relogio: sondar ao segundo :04 de cada minuto. O feed
+  # publica ao segundo ~03 dos minutos multiplos de 5 e o servidor
+  # demora 12-80 s a responder (medido 2026-12-23); comecar logo apos
+  # a publicacao apanha-a na primeira tentativa. Sem alinhamento, uma
+  # iteracao lenta (download de 38 MB) deslocava a fase e a publicacao
+  # seguinte so era vista 2-4 min depois.
+  if [ "$FIRST" != 1 ]; then
+    NOW=$(date +%s); WAIT=$(( 64 - NOW % 60 ))
+    [ "$WAIT" -ge 60 ] && WAIT=$(( WAIT - 60 ))
+    [ "$WAIT" -gt 0 ] && sleep "$WAIT"
+  fi
   T0=$(date +%s)
   BEFORE=$(pub_of)
-  if python3 tracker.py --state state/state.json --out-dir live_out --poll-interval 60; then
+  if python3 tracker.py --state state/state.json --out-dir live_out --poll-interval 60 --retries 2 --timeout 60; then
     AFTER=$(pub_of)
     if [ "$FIRST" = 1 ] || [ "$AFTER" != "$BEFORE" ]; then
       publish || true
     fi
-    FIRST=0
   else
     echo "sondagem falhou $(date -u +%H:%M:%SZ) — tenta outra vez no proximo minuto"
   fi
-  # cadencia de 60 s desde o inicio da iteracao (sem acumular atraso)
-  NOW=$(date +%s); WAIT=$(( T0 + 60 - NOW ))
-  [ "$WAIT" -gt 0 ] && sleep "$WAIT"
+  FIRST=0
 done
 echo "loop terminado $(date -u +%H:%M:%SZ) — watchdog arranca o proximo"
