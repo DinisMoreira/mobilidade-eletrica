@@ -38,6 +38,19 @@ var MapHelpers = (() => {
     var loaded = false;
     var pendingVis = {};
     var selected = -1;
+    var appliedSelected = -1;
+    /* Anel à volta do posto selecionado, como na pré-visualização:
+       círculo de raio 15, contorno azul de 3px, sem preenchimento. */
+    function applySelected() {
+      if (!loaded || !places.length || !map.getSource("places")) return;
+      if (appliedSelected > -1) {
+        map.setFeatureState({ source: "places", id: appliedSelected }, { selected: false });
+      }
+      if (selected > -1) {
+        map.setFeatureState({ source: "places", id: selected }, { selected: true });
+      }
+      appliedSelected = selected;
+    }
     var popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, maxWidth: "min(340px, calc(100vw - 32px))" });
 
     map.on("error", function (e) {
@@ -51,6 +64,7 @@ var MapHelpers = (() => {
       if (places.length) {
         map.addSource("places", {
           type: "geojson",
+          promoteId: "index",
           data: {
             type: "FeatureCollection",
             features: places.map(function (p, i) {
@@ -77,6 +91,19 @@ var MapHelpers = (() => {
           }
         });
       });
+      /* Anel de seleção por cima dos discos de preço. */
+      if (places.length && !map.getLayer("places-selected")) {
+        map.addLayer({ id: "places-selected", type: "circle", source: "places",
+          paint: {
+            "circle-radius": ["case", ["boolean", ["feature-state", "selected"], false], 15, 7],
+            "circle-color": "#1d4ed8",
+            "circle-opacity": 0,
+            "circle-stroke-width": ["case", ["boolean", ["feature-state", "selected"], false], 3, 2],
+            "circle-stroke-color": "#1d4ed8",
+            "circle-stroke-opacity": ["case", ["boolean", ["feature-state", "selected"], false], 1, 0]
+          } });
+      }
+      applySelected();
     });
 
     function placeIndexAt(point) {
@@ -98,6 +125,7 @@ var MapHelpers = (() => {
       if (!options.onSelectPlace) return;
       var idx = placeIndexAt(e.point);
       selected = idx === null ? -1 : idx;
+      applySelected();
       options.onSelectPlace(idx);
     });
     map.on("mousemove", function (e) {
@@ -127,7 +155,7 @@ var MapHelpers = (() => {
         var ll = map.unproject([x, y]);
         return { lat: ll.lat, lng: ll.lng };
       },
-      selectPlace: function (i) { selected = i; },
+      selectPlace: function (i) { selected = (i === null || i === undefined || i < 0) ? -1 : i; applySelected(); },
       setLayerVisibility: function (id, visible) {
         pendingVis[id] = !!visible;
         if (!loaded || !map.getLayer(id)) return false;
