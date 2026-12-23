@@ -22907,11 +22907,20 @@ function applyLiveStatus(data){
   return changed;
 }
 var LIVE_FETCHING=false,LIVE_TIMER=null;
+var LIVE_API_FAIL_UNTIL=0;
 function scheduleLiveFetch(){
   if(LIVE_TIMER)clearTimeout(LIVE_TIMER);
   var pub=LIVE_META?Date.parse(LIVE_META.publicationTime||""):NaN;
   var age=isNaN(pub)?null:Date.now()-pub;
-  var delay=(age!==null&&age>6*60000&&age<15*60000)?15000:60000;
+  /* Feed publica de 5 em 5 min (segundo ~03); tracker sonda alinhado e
+     publica na branch data ~30-60 s depois. Ler de 15 em 15 s alinhado
+     ao relogio (:05/:20/:35/:50) apanha a publicacao nova segundos
+     depois de ela ficar disponivel, sem depender da fase de abertura
+     da pagina. Feed parado >15 min: volta a 60 s. */
+  var step=(age!==null&&age>15*60000)?60000:15000;
+  var now=Date.now();
+  var delay=step-((now-5000)%step);
+  if(delay<3000)delay+=step;
   LIVE_TIMER=setTimeout(fetchLiveStatus,delay);
 }
 function fetchLiveStatus(){
@@ -22925,8 +22934,28 @@ function fetchLiveStatus(){
   /* live.json do tracker (ficheiro unico com meta+points), servido na
      mesma origem no site publicado. */
   if(/\.json($|\?)/.test(base)){
-    fetch(base+"?t="+Math.floor(Date.now()/15000),{cache:"no-cache",signal:sig})
-     .then(function(r){if(!r.ok)throw new Error("live"); return r.json();})
+    /* Primario: live.json da branch data via api.github.com — fica
+       disponivel logo apos a sondagem, sem esperar pelo deploy do
+       Pages (30-90 s). cache:"no-cache" revalida com ETag: 304 entre
+       publicacoes (nao conta para o rate limit), 200 so quando muda.
+       Falha/limite: fallback para o live.json do Pages e pausa da API
+       por 10 min. */
+    var apiOk=Date.now()>=LIVE_API_FAIL_UNTIL;
+    var req=apiOk
+      ? fetch("https://api.github.com/repos/DinisMoreira/mobilidade-eletrica/contents/live.json?ref=data",
+              {cache:"no-cache",signal:sig,
+               headers:{"Accept":"application/vnd.github.raw+json"}})
+          .then(function(r){if(!r.ok)throw new Error("api"); return r.json();})
+          .catch(function(e){
+             LIVE_API_FAIL_UNTIL=Date.now()+10*60000;
+             return fetch(base+"?t="+Math.floor(Date.now()/15000),
+                          {cache:"no-cache",signal:sig})
+               .then(function(r){if(!r.ok)throw e; return r.json();});
+           })
+      : fetch(base+"?t="+Math.floor(Date.now()/15000),
+              {cache:"no-cache",signal:sig})
+          .then(function(r){if(!r.ok)throw new Error("live"); return r.json();});
+    req
      .then(function(data){
        if(data&&data.meta&&(data.meta.publicationTime||data.meta.generated))
          LIVE_META={publicationTime:data.meta.publicationTime||null,
