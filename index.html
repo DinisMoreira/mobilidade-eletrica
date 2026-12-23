@@ -110,6 +110,7 @@ th{color:var(--muted);font-weight:600}
 .list-item:hover{background:var(--surface2)}
 .badge{font-size:.75rem;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}
 .status-out{color:var(--red);font-weight:700}
+.status-unk{color:var(--muted);font-weight:700}
 .status-chg{color:var(--amber);font-weight:700}
 .pt-dur{color:var(--muted);font-size:.85em}
 td ul{margin:0;padding-left:18px}
@@ -10794,7 +10795,12 @@ var STATIONS=[
   tarifa:"Sem tarifa por kWh no feed — €0,29/min + €0,30 fixos",fees:{kwh:null,min:0.29,flat:0.30},
   nota:"Este posto não tem tarifa por kWh no feed: fatura por minuto (€0,29/min) mais €0,30 fixos. Com o perfil predefinido do carro (limite DC de 77 kW e sessão de 38,4 kWh), o custo do operador fica em €0,284/kWh — numa tarifa por minuto, é a potência efetiva (com a curva de carga da bateria) que decide o custo por kWh."}
 ];
-function estadoCls(raw){return raw==="outOfOrder"?"status-out":(raw==="charging"?"status-chg":"");}
+/* Estado do ponto no detalhe: inutilizável (fora de serviço,
+   inoperacional, bloqueado) a vermelho com aviso; a carregar a
+   âmbar; desconhecido/planeado a cinzento. */
+function estadoCls(raw){return (raw==="outOfOrder"||raw==="inoperative"||raw==="blocked")?"status-out":(raw==="charging"?"status-chg":((raw==="unknown"||raw==="planned")?"status-unk":""));}
+function estadoTxt(raw){var t=STATUS_PT[raw]||raw||"";
+  return estadoCls(raw)==="status-out"?"⚠ "+t:t;}
 /* Mapa — locais do snapshot (por omissão, o filtro de estado só mostra disponíveis e em utilização) */
 var MAP_SITES=null, mapHandle=null, mapInitDone=false, mapSelIdx=-1, mapPlaceIdx=[];
 
@@ -19912,7 +19918,7 @@ function pointDetailHTML(s,j){
   if(!pts.length)return '<p class="small">Sem pontos registados no feed para este local — custo por kWh não calculável.</p>';
   var p=pts[j]||pts[0];
   var vi=pointVITxt(p);
-  var title="Ponto "+(j+1)+" — "+connIcon(p[0])+esc(CONN_LABEL[p[0]]||"Conector")+" — "+(p[1]?p[1]+" kW "+p[7]:"potência não registada")+(vi?" · "+vi:"")+" · "+esc(STATUS_PT[p[2]]||p[2]);
+  var title="Ponto "+(j+1)+" — "+connIcon(p[0])+esc(CONN_LABEL[p[0]]||"Conector")+" — "+(p[1]?p[1]+" kW "+p[7]:"potência não registada")+(vi?" · "+vi:"")+' · <span class="'+estadoCls(p[2])+'">'+esc(estadoTxt(p[2]))+'</span>';
   if(!carHasConn(p[0])){
     var fIncompat=resolvePointFees(s,p), incIncompat=priceIncomplete(fIncompat);
     return '<div class="cost-block"><h4>'+title+'</h4>'
@@ -19934,7 +19940,7 @@ function mapPointsHTML(s){
      +'<span class="pt-radio" aria-hidden="true"></span>'
      +connIcon(p[0])
      +'<span class="pt-main"><strong>Ponto '+(j+1)+'</strong> · '+esc(CONN_LABEL[p[0]]||"Conector")+' · '+(p[1]?p[1]+" kW "+p[7]:"potência não registada")+(vi?' · '+vi:'')+'</span>'
-     +'<span class="'+estadoCls(p[2])+'">'+esc(STATUS_PT[p[2]]||p[2])+'</span>'
+     +'<span class="'+estadoCls(p[2])+'">'+esc(estadoTxt(p[2]))+'</span>'
      +'<span class="pt-dur" data-dur-pid="'+esc(p[8]||"")+'" data-dur-status="'+esc(p[2]||"")+'">'+esc(pointDurationTxt(p[8],p[2]))+'</span>'
      +(incPt?'<span class="badge badge-warn">preço incompleto</span>':'')
      +(POINT_VA_OVERRIDES[p[8]]?'<span class="badge">'+(POINT_VA_OVERRIDES[p[8]].conn!=null?'conector/potência a confirmar':POINT_VA_OVERRIDES[p[8]].kw!=null?'potência/tensão/corrente a confirmar':'tensão/corrente a confirmar')+'</span>':'')
