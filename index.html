@@ -21333,6 +21333,16 @@ function decodeRoadGraph(g){
    antes 14,3/11,5). Tabela completa por classe/tier
    (t0 sem limite registado); restantes classes usam a base
    do grafo. */
+/* Auto-estrada ainda optimista (24 dez 2026, caso Dinis
+   41,1712,-8,5862 -> 41,2696,-8,0781: 37,7 min, mostrava 38,
+   Google 40; 47,2 km motorway t6). Motorway t0 106->104,
+   t5 102->100, t6 117->113 km/h. Resultado: esse caso 38,6
+   (mostra 39; fechar os 40 so pela velocidade poria Lisboa
+   ~5 min acima do Google), Lisboa 171,2 (Google 170),
+   Vila Real 67,4 (69), Montalegre 130,2, Canidelo com
+   portagens 35,6 (34), Faro 315,4 (299, residual conhecido
+   que piora), Vila Mea 3,20 EUR a 12/12,5 EUR/h e
+   Famalicao sem portagens pela Variante preservados. */
 var EDGE_TIER_SPEEDS={0:[104,52,70,84,92,100,113],1:[48,48,48,48,48,48,48],
   2:[66,60,70,76,80,88,94],4:[52,56,60,66,70,72,80],
   6:[54,54,55,58,62,68,76],8:[40,40,44,50,56,64,72]};
