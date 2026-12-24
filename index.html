@@ -24031,7 +24031,18 @@ function useCurrentLocation(auto){
   },{timeout:10000,maximumAge:60000});
 }
 var startGeoEl=document.getElementById("start-geoloc");
-if(startGeoEl)startGeoEl.addEventListener("click",function(){useCurrentLocation(false);});
+if(startGeoEl)startGeoEl.addEventListener("click",function(){
+  /* Como na Viagem: durante a escolha inline da partida em
+     Definições, «Usar a minha localização» usa o ponto já
+     selecionado — ou cancela, se ainda não houver — e só depois
+     pede a localização. */
+  if(typeof DEF_PICK!=="undefined"&&DEF_PICK.on
+     &&typeof defExitPick==="function"){
+    defExitPick(!!DEF_PICK.point,function(){useCurrentLocation(false);});
+    return;
+  }
+  useCurrentLocation(false);
+});
 var startClearEl=document.getElementById("start-clear");
 if(startClearEl)startClearEl.addEventListener("click",function(){
   resetRoadRoutes();
@@ -25470,7 +25481,8 @@ function planSetBusy(on){
   ["plan-pick-from","plan-pick-to"].forEach(function(id){
     var pb=document.getElementById(id);
     if(pb)pb.disabled=!!on
-      ||(typeof PLAN_PICK!=="undefined"&&PLAN_PICK.on);
+      ||(typeof PLAN_PICK!=="undefined"&&PLAN_PICK.on
+         &&PLAN_PICK.target===(id==="plan-pick-to"?"dest":"start"));
   });
   /* Ao recalcular com resultados anteriores fora do ecrã, traz o
      estado (com a animação) e os resultados esbatidos para a vista;
@@ -33364,6 +33376,17 @@ function planPickUpdateCoords(){
   var calc=document.getElementById("plan-calc");
   if(calc)calc.disabled=!!PLAN.busy||!PLAN_PICK.point
     ||!!PLAN_PICK.confirmWait;
+  /* Enquanto confirma à espera de o mapa assentar, as ações
+     seguintes esperam também — sem perder o onDone em curso. */
+  if(PLAN_PICK.on){
+    ["plan-geoloc-from","plan-geoloc-to"].forEach(function(id){
+      var b=document.getElementById(id);
+      if(b)b.disabled=!!PLAN_PICK.confirmWait;
+    });
+    var other=document.getElementById(
+      PLAN_PICK.target==="dest"?"plan-pick-from":"plan-pick-to");
+    if(other)other.disabled=!!PLAN_PICK.confirmWait||!!PLAN.busy;
+  }
   if(!el)return;
   if(PLAN_PICK.failed&&!PLAN_PICK.point){
     el.innerHTML='O mapa interativo não está disponível neste navegador — use «Usar a minha localização atual» ou cancele e escreva uma localidade.';
@@ -33471,13 +33494,22 @@ function planPickInitialView(target,point,routeCoords,el){
   return {lat:r.lat,lng:r.lng,zoom:r.zoom};
 }
 function planPickSetFormDisabled(on){
-  ["plan-from","plan-to","plan-geoloc-from","plan-geoloc-to","plan-swap"]
-  .forEach(function(id){
+  /* Durante a escolha, os campos e a troca ficam desativados,
+     mas o outro «Ponto no mapa» e os dois «Localização atual»
+     ficam ativos (Dinis, 24 dez 2026): clicar neles usa o ponto
+     já selecionado — ou cancela, se ainda não houver ponto — e
+     faz a ação seguinte (planPickResolveThen). Só o botão do
+     ponto em escolha fica desativado. */
+  ["plan-from","plan-to","plan-swap"].forEach(function(id){
     var b=document.getElementById(id); if(b)b.disabled=!!on;
+  });
+  ["plan-geoloc-from","plan-geoloc-to"].forEach(function(id){
+    var b=document.getElementById(id); if(b)b.disabled=false;
   });
   ["plan-pick-from","plan-pick-to"].forEach(function(id){
     var b=document.getElementById(id);
-    if(b)b.disabled=!!on||!!PLAN.busy;
+    if(b)b.disabled=!!PLAN.busy
+      ||(!!on&&PLAN_PICK.target===(id==="plan-pick-to"?"dest":"start"));
   });
   /* Calcular durante a escolha: ativo com ponto colocado — aceita-o
      e calcula (ver handler do clique); sem ponto, desativado. */
@@ -33486,6 +33518,15 @@ function planPickSetFormDisabled(on){
     ||(!!on&&(!PLAN_PICK.point||!!PLAN_PICK.confirmWait));
 }
 
+/* Ação seguinte durante a escolha de um ponto (o outro «Ponto
+   no mapa» ou «Localização atual», Dinis, 24 dez 2026): com
+   ponto selecionado, usa-o (confirma, espera de assentamento
+   incluída); sem ponto, cancela a escolha; e só depois faz a
+   ação seguinte. Sem escolha em curso, faz logo a ação. */
+function planPickResolveThen(next){
+  if(typeof PLAN_PICK==="undefined"||!PLAN_PICK.on){next();return;}
+  planExitPick(!!PLAN_PICK.point,next);
+}
 var MAP_WRAP_TIMERS={};
 function mapWrapAnimCleanup(wrap){
   wrap.classList.remove("map-wrap-anim");
@@ -33604,6 +33645,13 @@ function planEnterPick(target){
     try{PLAN_PICK.handle.destroy();}catch(e){}
     PLAN_PICK.handle=null;
   }
+  /* Reabrir a meio da saída (trocar de ponto): o mapa que estava
+     a fechar destrói-se já, em vez de ficar montado por baixo do
+     novo no mesmo contentor. */
+  if(PLAN_PICK.closingHandle){
+    try{PLAN_PICK.closingHandle.destroy();}catch(e){}
+    PLAN_PICK.closingHandle=null;
+  }
   if(typeof MapHelpers==="undefined"||!mapEl){
     PLAN_PICK.failed=true;
   }else{
@@ -33679,9 +33727,12 @@ function planExitPick(confirm,onDone){
   
   var closingHandle=PLAN_PICK.handle;
   PLAN_PICK.handle=null;
+  PLAN_PICK.closingHandle=closingHandle;
   var wrap=document.getElementById("plan-pick-inline");
   mapWrapHide(wrap,function(){
     if(closingHandle){try{closingHandle.destroy();}catch(e){}}
+    if(PLAN_PICK.closingHandle===closingHandle)
+      PLAN_PICK.closingHandle=null;
   });
   planPickSetFormDisabled(false);
   if(pt&&target==="dest"){
@@ -33773,12 +33824,12 @@ var DEF_PICK={on:false,point:null,handle:null,failed:false,view:null,pending:nul
 function defPickRealView(){var h=DEF_PICK.handle;if(!h||typeof h.getView!=="function")return null;var v=null;try{v=h.getView();}catch(e){return null;}if(!v||!isFinite(v.lat)||!isFinite(v.lng)||!isFinite(v.zoom))return null;return{lat:v.lat,lng:v.lng,zoom:v.zoom,bearing:v.bearing||0};}
 function defPickBusy(){var h=DEF_PICK.handle;if(!h||typeof h.isMoving!=="function")return false;try{return!!h.isMoving();}catch(e){return false;}}
 function defPickUpdateDot(){var dot=document.getElementById("def-pick-dot");if(!dot)return;var v=defPickRealView();if(v)DEF_PICK.view=v;if(!DEF_PICK.on||!DEF_PICK.point||DEF_PICK.failed||!DEF_PICK.handle||typeof DEF_PICK.handle.project!=="function"){dot.style.display="none";return;}var map=document.getElementById("def-pick-map");if(!map||!dot.parentElement){dot.style.display="none";return;}var pp=null;try{pp=DEF_PICK.handle.project(DEF_PICK.point.lat,DEF_PICK.point.lng);}catch(e){pp=null;}if(!pp||!isFinite(pp.x)||!isFinite(pp.y)){dot.style.display="none";return;}var mr=map.getBoundingClientRect(),wr=dot.parentElement.getBoundingClientRect();var x=mr.left-wr.left+pp.x,y=mr.top-wr.top+pp.y;if(x<0||y<0||x>wr.width||y>wr.height){dot.style.display="none";return;}dot.style.left=x+"px";dot.style.top=y+"px";dot.style.display="block";}
-function defPickUpdateCoords(){var el=document.getElementById("def-pick-coords");var cf=document.getElementById("def-pick-confirm");if(cf)cf.disabled=!DEF_PICK.point||!!DEF_PICK.confirmWait;var pg=document.getElementById("def-pick-geoloc");if(pg)pg.disabled=!!DEF_PICK.confirmWait;if(!el)return;if(DEF_PICK.failed&&!DEF_PICK.point){el.innerHTML='O mapa interativo não está disponível neste navegador — use «Usar a minha localização atual» ou cancele.';return;}el.innerHTML=DEF_PICK.point?'Ponto de partida: <strong>'+coordText(DEF_PICK.point.lat,DEF_PICK.point.lng)+'</strong>'+(function(){var near=nearestLocality(DEF_PICK.point.lat,DEF_PICK.point.lng);return near&&near.km<25?' — perto de '+esc(near.name):'';})()+'.':'Ainda sem ponto — toque no mapa para o colocar.';}
+function defPickUpdateCoords(){var el=document.getElementById("def-pick-coords");var cf=document.getElementById("def-pick-confirm");if(cf)cf.disabled=!DEF_PICK.point||!!DEF_PICK.confirmWait;var pg=document.getElementById("def-pick-geoloc");if(pg)pg.disabled=!!DEF_PICK.confirmWait;var sg=document.getElementById("start-geoloc");if(sg&&DEF_PICK.on)sg.disabled=!!DEF_PICK.confirmWait;if(!el)return;if(DEF_PICK.failed&&!DEF_PICK.point){el.innerHTML='O mapa interativo não está disponível neste navegador — use «Usar a minha localização atual» ou cancele.';return;}el.innerHTML=DEF_PICK.point?'Ponto de partida: <strong>'+coordText(DEF_PICK.point.lat,DEF_PICK.point.lng)+'</strong>'+(function(){var near=nearestLocality(DEF_PICK.point.lat,DEF_PICK.point.lng);return near&&near.km<25?' — perto de '+esc(near.name):'';})()+'.':'Ainda sem ponto — toque no mapa para o colocar.';}
 function defPickPlace(clientX,clientY){var map=document.getElementById("def-pick-map");if(!map)return;var cel=document.getElementById("def-pick-coords");if(DEF_PICK.failed){if(cel)cel.innerHTML='O mapa interativo não está disponível neste navegador — use «Usar a minha localização atual» ou cancele.';return;}if(!DEF_PICK.handle||!defPickRealView()){if(cel)cel.innerHTML='O mapa ainda está a carregar — toque outra vez quando ele aparecer para colocar o ponto.';return;}DEF_PICK.geoSeq++;var rect=map.getBoundingClientRect();var prev=DEF_PICK.point?{lat:DEF_PICK.point.lat,lng:DEF_PICK.point.lng}:null;var pt=null;if(typeof DEF_PICK.handle.unproject==="function"){try{pt=DEF_PICK.handle.unproject(clientX-rect.left,clientY-rect.top);}catch(e){pt=null;}}if(!pt||!isFinite(pt.lat)||!isFinite(pt.lng)){if(cel)cel.innerHTML='O mapa ainda está a carregar — toque outra vez quando ele aparecer para colocar o ponto.';return;}DEF_PICK.point={lat:pt.lat,lng:pt.lng};DEF_PICK.pending={prev:prev,x:clientX,y:clientY,t:performance.now()};defPickUpdateCoords();defPickUpdateDot();}
 function defPickRevert(){if(!DEF_PICK.pending)return;DEF_PICK.point=DEF_PICK.pending.prev;DEF_PICK.pending=null;defPickUpdateCoords();defPickUpdateDot();}
 function defPickUseLocation(){if(!DEF_PICK.on||DEF_PICK.confirmWait)return;var btn=document.getElementById("def-pick-geoloc");var el=document.getElementById("def-pick-coords");if(!navigator.geolocation){if(el)el.innerHTML='Este navegador não disponibiliza geolocalização — toque no mapa para colocar o ponto.';return;}var seq=++DEF_PICK.geoSeq;if(btn)btn.disabled=true;if(el)el.innerHTML='A pedir a sua localização atual ao navegador…';navigator.geolocation.getCurrentPosition(function(pos){if(seq!==DEF_PICK.geoSeq||!DEF_PICK.on)return;DEF_PICK.pending=null;DEF_PICK.point={lat:pos.coords.latitude,lng:pos.coords.longitude};defPickUpdateCoords();defPickUpdateDot();},function(){if(seq!==DEF_PICK.geoSeq||!DEF_PICK.on)return;defPickUpdateCoords();if(el)el.innerHTML+=' Não foi possível obter a localização atual (recusada ou indisponível) — toque no mapa para colocar o ponto.';},{timeout:10000,maximumAge:60000});}
-function defEnterPick(){var wrap=document.getElementById("def-pick-inline");if(!wrap)return;if(DEF_PICK.on){wrap.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});return;}var point=TRIP.start?{lat:TRIP.start.lat,lng:TRIP.start.lng}:null;var wrapWasHidden=wrap.hidden;wrap.hidden=false;var mapEl=document.getElementById("def-pick-map");var r=regionView(mapEl);var view=point?{lat:point.lat,lng:point.lng,zoom:11}:{lat:r.lat,lng:r.lng,zoom:r.zoom};DEF_PICK.on=true;DEF_PICK.point=point;DEF_PICK.failed=false;DEF_PICK.view=view;DEF_PICK.pending=null;DEF_PICK.down=null;DEF_PICK.ids={};DEF_PICK.geoSeq++;["start-pick","start-geoloc","start-clear"].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=true;});if(DEF_PICK.handle){try{DEF_PICK.handle.destroy();}catch(e){}DEF_PICK.handle=null;}if(typeof MapHelpers==="undefined"||!mapEl){DEF_PICK.failed=true;}else{try{DEF_PICK.handle=MapHelpers.mountMap(mapEl,{places:[],overlays:[],center:{lat:view.lat,lng:view.lng},zoom:view.zoom,baseStyle:"light"},function(){if(!DEF_PICK.on)return;DEF_PICK.failed=true;defPickUpdateCoords();defPickUpdateDot();});}catch(e){DEF_PICK.handle=null;}if(!DEF_PICK.handle)DEF_PICK.failed=true;}defPickUpdateCoords();defPickUpdateDot();mapWrapShow(wrap,wrapWasHidden);if(DEF_PICK.raf)cancelAnimationFrame(DEF_PICK.raf);var tick=function(){if(!DEF_PICK.on){DEF_PICK.raf=null;return;}defPickUpdateDot();DEF_PICK.raf=requestAnimationFrame(tick);};DEF_PICK.raf=requestAnimationFrame(tick);wrap.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});if(mapEl&&mapEl.focus)mapEl.focus({preventScroll:true});}
-function defExitPick(confirm){if(!DEF_PICK.on)return;if(confirm&&!DEF_PICK.point)return;if(confirm&&!DEF_PICK.confirmWait&&defPickBusy()){var started=performance.now();var check=function(){DEF_PICK.confirmWait=null;if(!DEF_PICK.on)return;if(defPickBusy()&&performance.now()-started<4000){DEF_PICK.confirmWait=setTimeout(check,80);return;}defExitPick(true);};DEF_PICK.confirmWait=setTimeout(check,80);defPickUpdateCoords();var coords=document.getElementById("def-pick-coords");if(coords)coords.innerHTML='A confirmar quando o mapa assentar…';return;}if(DEF_PICK.confirmWait){clearTimeout(DEF_PICK.confirmWait);DEF_PICK.confirmWait=null;}DEF_PICK.geoSeq++;var pt=(confirm&&DEF_PICK.point)?{lat:DEF_PICK.point.lat,lng:DEF_PICK.point.lng}:null;DEF_PICK.pending=null;DEF_PICK.down=null;DEF_PICK.ids={};DEF_PICK.on=false;DEF_PICK.point=null;if(DEF_PICK.raf){cancelAnimationFrame(DEF_PICK.raf);DEF_PICK.raf=null;}var closingHandle=DEF_PICK.handle;DEF_PICK.handle=null;var wrap=document.getElementById("def-pick-inline");mapWrapHide(wrap,function(){if(closingHandle){try{closingHandle.destroy();}catch(e){}}});["start-pick","start-geoloc","start-clear"].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=false;});if(pt)setStart(pt.lat,pt.lng,"Ponto definido no mapa");else{refreshTripUI();ensureRoadRoutes();}var back=document.getElementById("start-pick");if(back&&back.focus)back.focus();}
+function defEnterPick(){var wrap=document.getElementById("def-pick-inline");if(!wrap)return;if(DEF_PICK.on){wrap.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});return;}var point=TRIP.start?{lat:TRIP.start.lat,lng:TRIP.start.lng}:null;var wrapWasHidden=wrap.hidden;wrap.hidden=false;var mapEl=document.getElementById("def-pick-map");var r=regionView(mapEl);var view=point?{lat:point.lat,lng:point.lng,zoom:11}:{lat:r.lat,lng:r.lng,zoom:r.zoom};DEF_PICK.on=true;DEF_PICK.point=point;DEF_PICK.failed=false;DEF_PICK.view=view;DEF_PICK.pending=null;DEF_PICK.down=null;DEF_PICK.ids={};DEF_PICK.geoSeq++;["start-pick","start-clear"].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=true;});if(DEF_PICK.handle){try{DEF_PICK.handle.destroy();}catch(e){}DEF_PICK.handle=null;}if(DEF_PICK.closingHandle){try{DEF_PICK.closingHandle.destroy();}catch(e){}DEF_PICK.closingHandle=null;}if(typeof MapHelpers==="undefined"||!mapEl){DEF_PICK.failed=true;}else{try{DEF_PICK.handle=MapHelpers.mountMap(mapEl,{places:[],overlays:[],center:{lat:view.lat,lng:view.lng},zoom:view.zoom,baseStyle:"light"},function(){if(!DEF_PICK.on)return;DEF_PICK.failed=true;defPickUpdateCoords();defPickUpdateDot();});}catch(e){DEF_PICK.handle=null;}if(!DEF_PICK.handle)DEF_PICK.failed=true;}defPickUpdateCoords();defPickUpdateDot();mapWrapShow(wrap,wrapWasHidden);if(DEF_PICK.raf)cancelAnimationFrame(DEF_PICK.raf);var tick=function(){if(!DEF_PICK.on){DEF_PICK.raf=null;return;}defPickUpdateDot();DEF_PICK.raf=requestAnimationFrame(tick);};DEF_PICK.raf=requestAnimationFrame(tick);wrap.scrollIntoView({behavior:reducedMotion()?"auto":"smooth",block:"start"});if(mapEl&&mapEl.focus)mapEl.focus({preventScroll:true});}
+function defExitPick(confirm,onDone){if(!DEF_PICK.on)return;if(confirm&&!DEF_PICK.point)return;if(confirm&&!DEF_PICK.confirmWait&&defPickBusy()){var started=performance.now();var check=function(){DEF_PICK.confirmWait=null;if(!DEF_PICK.on)return;if(defPickBusy()&&performance.now()-started<4000){DEF_PICK.confirmWait=setTimeout(check,80);return;}defExitPick(true,onDone);};DEF_PICK.confirmWait=setTimeout(check,80);defPickUpdateCoords();var coords=document.getElementById("def-pick-coords");if(coords)coords.innerHTML='A confirmar quando o mapa assentar…';return;}if(DEF_PICK.confirmWait){clearTimeout(DEF_PICK.confirmWait);DEF_PICK.confirmWait=null;}DEF_PICK.geoSeq++;var pt=(confirm&&DEF_PICK.point)?{lat:DEF_PICK.point.lat,lng:DEF_PICK.point.lng}:null;DEF_PICK.pending=null;DEF_PICK.down=null;DEF_PICK.ids={};DEF_PICK.on=false;DEF_PICK.point=null;if(DEF_PICK.raf){cancelAnimationFrame(DEF_PICK.raf);DEF_PICK.raf=null;}var closingHandle=DEF_PICK.handle;DEF_PICK.handle=null;DEF_PICK.closingHandle=closingHandle;var wrap=document.getElementById("def-pick-inline");mapWrapHide(wrap,function(){if(closingHandle){try{closingHandle.destroy();}catch(e){}}if(DEF_PICK.closingHandle===closingHandle)DEF_PICK.closingHandle=null;});["start-pick","start-geoloc","start-clear"].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=false;});if(pt)setStart(pt.lat,pt.lng,"Ponto definido no mapa");else{refreshTripUI();ensureRoadRoutes();}if(!onDone){var back=document.getElementById("start-pick");if(back&&back.focus)back.focus();}if(onDone)onDone();}
 (function(){var mapEl=document.getElementById("def-pick-map");if(mapEl){mapEl.addEventListener("pointerdown",function(e){if(!DEF_PICK.on)return;if(e.target.closest&&e.target.closest(".maplibregl-ctrl"))return;if(e.pointerType==="mouse"&&e.button!==0)return;DEF_PICK.ids[e.pointerId]=true;if(Object.keys(DEF_PICK.ids).length>1){if(DEF_PICK.down)DEF_PICK.down.moved=true;return;}DEF_PICK.down={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,moved:false};});window.addEventListener("pointermove",function(e){if(!DEF_PICK.on)return;if(DEF_PICK.down&&e.pointerId===DEF_PICK.down.id&&Math.hypot(e.clientX-DEF_PICK.down.x,e.clientY-DEF_PICK.down.y)>14)DEF_PICK.down.moved=true;});function defPickPointerEnd(e){if(!DEF_PICK.ids[e.pointerId])return;delete DEF_PICK.ids[e.pointerId];if(!DEF_PICK.on){DEF_PICK.down=null;return;}if(DEF_PICK.down&&e.pointerId===DEF_PICK.down.id){var tap=e.type==="pointerup"&&!DEF_PICK.down.moved&&e.timeStamp-DEF_PICK.down.t<600;DEF_PICK.down=null;if(tap&&DEF_PICK.confirmWait)return;if(tap){if(DEF_PICK.pending&&Math.hypot(e.clientX-DEF_PICK.pending.x,e.clientY-DEF_PICK.pending.y)<40&&performance.now()-DEF_PICK.pending.t<650)defPickRevert();else defPickPlace(e.clientX,e.clientY);}}}window.addEventListener("pointerup",defPickPointerEnd);window.addEventListener("pointercancel",defPickPointerEnd);mapEl.addEventListener("keydown",function(e){if(!DEF_PICK.on)return;if(e.target.closest&&e.target.closest(".maplibregl-ctrl"))return;if(e.key==="Enter"||e.key===" "){e.preventDefault();var rect=mapEl.getBoundingClientRect();defPickPlace(rect.left+rect.width/2,rect.top+rect.height/2);}});}var geo=document.getElementById("def-pick-geoloc");if(geo)geo.addEventListener("click",defPickUseLocation);var cf=document.getElementById("def-pick-confirm");if(cf)cf.addEventListener("click",function(){defExitPick(true);});var cc=document.getElementById("def-pick-cancel");if(cc)cc.addEventListener("click",function(){defExitPick(false);});})();
 function planOpenSite(i){
   var tab=document.querySelector('nav.tabs button[data-view="mapa"]');
@@ -33944,9 +33995,13 @@ function planOpenSite(i){
     });
   });
   var pickFrom=document.getElementById("plan-pick-from");
-  if(pickFrom)pickFrom.addEventListener("click",function(){planEnterPick("start");});
+  if(pickFrom)pickFrom.addEventListener("click",function(){
+    planPickResolveThen(function(){planEnterPick("start");});
+  });
   var pickTo=document.getElementById("plan-pick-to");
-  if(pickTo)pickTo.addEventListener("click",function(){planEnterPick("dest");});
+  if(pickTo)pickTo.addEventListener("click",function(){
+    planPickResolveThen(function(){planEnterPick("dest");});
+  });
   [["plan-with-tolls",false],["plan-no-tolls",true]]
   .forEach(function(pair){
     var b=document.getElementById(pair[0]); if(!b)return;
@@ -33965,10 +34020,12 @@ function planOpenSite(i){
   });
   var geoFrom=document.getElementById("plan-geoloc-from");
   if(geoFrom)geoFrom.addEventListener("click",function(){
-    PLAN.fromPoint=null;
-    document.getElementById("plan-from").value="";
-    useCurrentLocation(false);
-    planSyncStartUI();
+    planPickResolveThen(function(){
+      PLAN.fromPoint=null;
+      document.getElementById("plan-from").value="";
+      useCurrentLocation(false);
+      planSyncStartUI();
+    });
   });
   /* «Usar a minha localização atual» junto ao Destino: fixa o destino
      nas coordenadas obtidas (PLAN.toPoint, como um ponto do mapa), sem
@@ -33976,6 +34033,7 @@ function planOpenSite(i){
      navegador responde, a resposta tardia não o sobrescreve. */
   var geoTo=document.getElementById("plan-geoloc-to");
   if(geoTo)geoTo.addEventListener("click",function(){
+    planPickResolveThen(function(){
     if(!navigator.geolocation){
       planStatus('<span class="car-err">Este navegador não disponibiliza geolocalização. Escreva uma localidade de destino ou escolha um ponto exato no mapa.</span>');
       return;
@@ -33995,6 +34053,7 @@ function planOpenSite(i){
     },function(){
       planStatus('<span class="car-err">Não foi possível obter a localização atual (recusada ou indisponível) — o destino mantém-se como estava.</span>');
     },{timeout:10000,maximumAge:60000});
+    });
   });
   var swap=document.getElementById("plan-swap");
   if(swap)swap.addEventListener("click",function(){
