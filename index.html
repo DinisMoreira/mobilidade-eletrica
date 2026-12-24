@@ -30737,17 +30737,43 @@ function planRoutePaintTrim(segments){
       break;
     }
     var first=-1,last=-1;
-    for(var k=i;k<j;k++)
-      if(segments[k].regime==="com"
-         &&((segments[k].cents||0)>0||segments[k].unknown)){
+    /* Sistema fechado (matriz entrada->saida, ex. A3 Maia-Santo
+       Tirso 1,15 EUR): o incremento esta alocado so ao segmento
+       central entre estacoes, mas a portagem cobre todo o
+       percurso dentro do sistema -- vermelho da entrada a saida,
+       nao so junto ao incremento. Segmentos
+       de etiqueta matriz com preco pago neste troco ancoram o
+       corte; portico/praca aberta (fixed) mantem verde antes do
+       1.o evento/depois do ultimo (A29/Maceda). Matriz
+       atravessada a 0 neste troco nao ancora. */
+    var matrizPaid={};
+    for(var k=i;k<j;k++){
+      var segk=segments[k];
+      if(segk.regime!=="com")continue;
+      if((segk.cents||0)>0||segk.unknown){
         if(first<0)first=k;
         last=k;
+        if(segk.edge!=null&&TOLL.valid&&TOLL.labelId[segk.edge]>=0){
+          var labk=TOLL.labels[TOLL.labelId[segk.edge]];
+          if(labk&&labk.allocation==="matriz")
+            matrizPaid[TOLL.labelId[segk.edge]]=true;
+        }
       }
-    if(first>=0)
+    }
+    if(first>=0){
+      for(var q=i;q<j;q++){
+        var segq=segments[q];
+        if(segq.regime==="com"&&segq.edge!=null&&TOLL.valid
+           &&matrizPaid[TOLL.labelId[segq.edge]]){
+          if(q<first)first=q;
+          if(q>last)last=q;
+        }
+      }
       for(var m=i;m<j;m++)
         if(segments[m].regime==="com"&&(m<first||m>last)
            &&!segments[m].exempt)
           segments[m].regime="sem";
+    }
     i=j;
   }
 }
