@@ -20027,7 +20027,6 @@ function mapPointsHTML(s){
   };
   var head=pts.slice(0,3), rest=pts.slice(3);
   var out='<div class="pts-section"><h3>Pontos deste local ('+pts.length+')</h3>'
-   +'<p class="small">Tempos de utilização derivados das mudanças de estado no feed MOBI.E, que publica de 5 em 5 min — o início/fim real pode diferir alguns minutos.</p>'
    +'<div class="pt-list" role="group" aria-label="Pontos deste local">'
    +head.map(function(p,j){return rowHTML(p,j);}).join("")
    +'</div>';
