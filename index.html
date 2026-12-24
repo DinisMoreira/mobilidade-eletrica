@@ -21317,14 +21317,29 @@ function decodeRoadGraph(g){
    sem limite 50, <=50 54 (base), 60-70 58, 80 64, 90 68,
    100 70, >=110 80. Secondary nao desce: partiria a
    ordenacao Vila Mea (medido). */
-var EDGE_TIER_SPEEDS={0:[0,45,62,74,84,94,115],2:[0,0,0,0,72,80,90],
-  4:[0,0,58,64,68,70,80],6:[0,0,0,0,58,66,76],8:[0,0,0,0,52,60,68]};
+/* Recalibracao 24 dez 2026 (Canidelo->41.423,-8.516 do Dinis:
+   Google 34 com portagens / 40 sem; plataforma 39,7/49,2, e
+   para Famalicao trocava a Variante pela N14 original na
+   rotunda sul da Trofa). Tiers baixos sobem (motorway limite
+   80: 74->84; link 40->48; primary sem limite/<=50: 50/54->
+   52/56, ja acima da secondary 55->54) e o fixo de acesso
+   desce 6->4 min (a perna com portagens ja era 33,7 min).
+   Equilibrio medido: subir so primary ou baixar so secondary
+   parte a ordenacao Vila Mea (1,65 / 4,75 EUR); primary +2 /
+   secondary -1 com motorway/trunk mais rapidos preserva os
+   3,20 EUR a 12 e 12,5 EUR/h. Resultado: 34,9 com portagens,
+   45,7 sem (residual fica: os 40 partiriam os 7 exemplos
+   Google e Vila Mea), MAE7 3,76->2,83, Famalicao sem
+   portagens pela Variante (primary 20,6 km, secondary 2,7;
+   antes 14,3/11,5). Tabela completa por classe/tier
+   (t0 sem limite registado); restantes classes usam a base
+   do grafo. */
+var EDGE_TIER_SPEEDS={0:[110,52,70,84,92,102,120],1:[48,48,48,48,48,48,48],
+  2:[66,60,70,76,80,88,94],4:[52,56,60,66,70,72,80],
+  6:[54,54,55,58,62,68,76],8:[40,40,44,50,56,64,72]};
 function edgeSpeedKmh(g,flags){
   var cls=flags&15, tier=(flags>>6)&7, t=EDGE_TIER_SPEEDS[cls];
-  if(tier&&t&&t[tier])return t[tier];
-  if(cls===0)return 104;
-  if(cls===6)return 55;
-  if(cls===4&&!tier)return 50;
+  if(t&&t[tier])return t[tier];
   return g.speeds[cls];
 }
 /* Tempo (h) de uma aresta dirigida: distância/velocidade efetiva mais
@@ -25140,7 +25155,7 @@ var PLAN_STOP_OVERHEAD_MIN=5; /* ligar/desligar em cada paragem */
    Google Maps sem paragens. É constante entre planos, por
    isso não muda a escolha; entra na valorização do tempo/custo como
    qualquer outro minuto de condução. */
-var PLAN_ACCESS_OVERHEAD_MIN=6;
+var PLAN_ACCESS_OVERHEAD_MIN=4;
 function planNorm(s){
   return String(s||"").trim().toLowerCase()
     .normalize("NFD").replace(/[\u0300-\u036f]/g,"");
