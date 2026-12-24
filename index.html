@@ -21309,14 +21309,22 @@ function decodeRoadGraph(g){
    tocar no ficheiro — o SHA guarda as portagens): auto-estrada sem
    limite registado 112→104, secundária 44→55, primária sem limite
    registado 45 (com limite baixo mantém a base 54). */
+/* Primary sobe ja nos tiers 60-70/80 (24 dez 2026, caso
+   Porto->Trofa do Dinis): a Variante a EN14 e primary com
+   limite 80 e ficava a 54 (base), abaixo da N14 original
+   secondary a 55 atraves das vilas -- a rota escolhia a
+   estrada das vilas nos dois objetivos. Primary monotona:
+   sem limite 50, <=50 54 (base), 60-70 58, 80 64, 90 68,
+   100 70, >=110 80. Secondary nao desce: partiria a
+   ordenacao Vila Mea (medido). */
 var EDGE_TIER_SPEEDS={0:[0,45,62,74,84,94,115],2:[0,0,0,0,72,80,90],
-  4:[0,0,0,0,62,70,80],6:[0,0,0,0,58,66,76],8:[0,0,0,0,52,60,68]};
+  4:[0,0,58,64,68,70,80],6:[0,0,0,0,58,66,76],8:[0,0,0,0,52,60,68]};
 function edgeSpeedKmh(g,flags){
   var cls=flags&15, tier=(flags>>6)&7, t=EDGE_TIER_SPEEDS[cls];
   if(tier&&t&&t[tier])return t[tier];
   if(cls===0)return 104;
   if(cls===6)return 55;
-  if(cls===4&&!tier)return 45;
+  if(cls===4&&!tier)return 50;
   return g.speeds[cls];
 }
 /* Tempo (h) de uma aresta dirigida: distância/velocidade efetiva mais
