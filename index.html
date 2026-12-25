@@ -24641,13 +24641,13 @@ function renderBill(){
 var CEME_PRESETS={
  "Miio":{fv:[0.27,0.33,0.33],egme:0,note:"€0,27/kWh no Continente (miio.com, até 31/12/2026); ilhas €0,33 a confirmar. EGME não cobrada em separado."},
  "Miio One":{fv:[0.20,0.26,0.26],egme:0,note:"Miio €0,27 − desconto miio one €0,07/kWh; −45% na tarifa do operador Powerdot aplicado (até 31/12/2026). Mensalidade (€4,99) não incluída; ilhas a confirmar."},
- "EDP":{fv:[0.2678,0.2678,0.2678],egme:0.1088,tarIncl:true,note:"EDP Charge simples €0,2678/kWh já com TAR (tabela EDP, jul/2026) + EGME oficial. Bi-horária e desconto de cliente não aplicados; a confirmar."},
- "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Descontos de plano não aplicados."},
- "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
+ "EDP":{fv:[0.2678,0.2678,0.2678],egme:0.1088,tarIncl:true,note:"EDP Charge simples €0,2678/kWh já com TAR (tabela EDP, jul/2026) + EGME oficial. Bi-horária, desconto de cliente e preço fixo 21–31/12/2026 em postos EDP (só cliente de energia EDP) não aplicados; a confirmar."},
+ "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Desconto mínimo de 20% nos pontos Galp aderentes via app Mundo Galp (até 31/12/2026) e descontos de plano não aplicados."},
+ "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo (€7,99/mês, €0,49/kWh) não incluída. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
  "Prio":{fv:[0.1399,0.1399,0.1399],vz:[0.1499,0.1499,0.1499],egme:0.1088,note:"Prio Electric bi-horária (ciclo diário: vazio 22:00–08:00) sem TAR: €0,1399 fora de vazio · €0,1499 vazio (tarifário Prio, jun/2026); TAR e EGME acrescem."},
  "Iberdrola":{fv:[0.2486,0.2486,0.2486],egme:0.1088,tarIncl:true,note:"€0,2486/kWh já com TAR (condições CEME Iberdrola, 2026) + EGME oficial. Desconto de cliente de 20% não aplicado."},
  "Via Verde":{fv:[0.148,0.148,0.148],egme:0.1088,note:"Energia €0,148/kWh sem TAR, a confirmar; TAR e EGME acrescem. Ilhas a confirmar."},
- "EVIO":{fv:[0.169,0.169,0.169],egme:0.1088,note:"Energia €0,169/kWh sem TAR (Go.Charge by EVIO); TAR e EGME acrescem. Ilhas a confirmar."}
+ "EVIO":{fv:[0.169,0.169,0.169],egme:0.1088,note:"Energia €0,169/kWh sem TAR (Go.Charge by EVIO); TAR e EGME acrescem. Cashback de 10% em voucher na rede Iberdrola | bp pulse (19/12/2026–10/01/2027) não incluído no preço da sessão. Ilhas a confirmar."}
 };
 var CEME_LAST_APPLIED=null;
 /* Bi-horárias (Galp/Prio): ciclo diário — vazio das 22:00 às 08:00 todos
