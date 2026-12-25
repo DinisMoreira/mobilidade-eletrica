@@ -30913,14 +30913,18 @@ function planGmapsRuns(pts){
     if(run.regime!=="sem"||ri===0||ri===runs.length-1)return;
     var before=runs[ri-1],after=runs[ri+1];
     if(before.regime==="sem"||after.regime==="sem")return;
-    if(run.km>0&&run.km<=20&&(run.km<=3||run.mwKm/run.km>=0.8)){
+    if(run.km>0&&(run.km<=3||(run.km<=7&&run.mwKm/run.km>=0.8
+       &&before.refLast&&before.refLast===after.refFirst))){
       /* Livre curto entre pórticos: mesmo regime dos dois lados,
          ou «com» se um lado paga e o outro é isento (troço misto
-         isento+pagante é «Com portagens»). Teto de 20 km: desvio
-         livre longo entre trocos pagos da mesma via (ex. sair da
-         A1 em Condeixa, 102 km grátis pela A13, reentrar na A1 em
-         Torres Novas) fica «sem»/verde — sem teto, a igualdade de
-         via dos dois lados pintava a A13 inteira a vermelho. */
+         isento+pagante é «Com portagens»). Teto de 7 km e, acima
+         de 3 km, mesma via dos dois lados (auditoria 2026-12-25):
+         lanços únicos sem pórtico entre pórticos do mesmo sistema
+         (<=6,8 km) continuam vermelhos, mas secções livres
+         nomeadas (A2 Almada 8,7 km, A28 Angeiras–Póvoa 12,3 km,
+         A29 Maceda–Miramar 17,1 km, A13 102 km) e travessias
+         livres entre vias pagas diferentes (VCI/A20) ficam
+         «sem»/verdes. Stubs <=3 km fundem sempre. */
       run.regime=before.regime===after.regime?before.regime:"com";
       run.tolled=true;
       if(!run.refFirst)run.refFirst=before.refLast||after.refFirst;
