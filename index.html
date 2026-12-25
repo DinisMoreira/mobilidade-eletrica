@@ -30813,6 +30813,15 @@ function planBuildRoute(kind){
 }
 
 function planRoutePaintTrim(segments){
+  var paidMatrizLabels={};
+  segments.forEach(function(seg){
+    if((seg.cents||0)>0&&seg.edge!=null&&TOLL.valid
+       &&TOLL.labelId[seg.edge]>=0){
+      var lab=TOLL.labels[TOLL.labelId[seg.edge]];
+      if(lab&&lab.allocation==="matriz")
+        paidMatrizLabels[TOLL.labelId[seg.edge]]=true;
+    }
+  });
   var i=0;
   while(i<segments.length){
     if(segments[i].regime!=="com"){i++;continue;}
@@ -30870,6 +30879,28 @@ function planRoutePaintTrim(segments){
         if(segments[m].regime==="com"&&(m<first||m>last)
            &&!segments[m].exempt)
           segments[m].regime="sem";
+    }else{
+      /* Troco «com» sem nenhum evento pago nem preco por
+         confirmar: nada foi pago aqui -- ex. entrar/sair da A29
+         em 41,0720,-8,6420 sem portagens, onde a marcacao da
+         concessao cobre a juncao mas nenhum portico e passado
+         nesse movimento (Dinis, 2026-12-25: pequeno troco
+         vermelho na entrada sul e na saida norte). Pinta «sem».
+         Sistema fechado (matriz) so fica vermelho se houver
+         evento pago do mesmo sistema noutro troco da rota
+         (travessia partida, incremento alocado fora daqui);
+         sem isso e travessia a 0 EUR (ex. stub A1 junto a
+         Albergaria) e pinta «sem» como o resto. */
+      for(var n=i;n<j;n++){
+        var segn=segments[n];
+        if(segn.regime!=="com"||segn.exempt)continue;
+        var labn=(segn.edge!=null&&TOLL.valid
+                  &&TOLL.labelId[segn.edge]>=0)
+          ?TOLL.labels[TOLL.labelId[segn.edge]]:null;
+        if(labn&&labn.allocation==="matriz"
+           &&paidMatrizLabels[TOLL.labelId[segn.edge]])continue;
+        segn.regime="sem";
+      }
     }
     i=j;
   }
