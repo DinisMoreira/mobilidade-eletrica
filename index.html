@@ -8608,7 +8608,7 @@ function blendedFor(operator,feeKwh,feeMin,flat){
   }
   return null;
 }
-function resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId){
+function resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId,region){
   var _base=resolveFeesBase(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId);
   
   if(BILL.name==="Atlante"&&kw!=null&&kw>=50&&!(_base.override&&(_base.override.cntAllIn||_base.override.tslAllIn))){
@@ -8620,7 +8620,7 @@ function resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId){
   /* Miio One: −45% na tarifa do operador nos postos Powerdot
      (Portugal Continental, até 31/12/2026 — miio.com/pt/miio-one).
      Aplica-se às pernas OPC resolvidas; energia/TAR/EGME intactos. */
-  if(BILL.name==="Miio One"&&operator==="Powerdot"&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1)){
+  if(BILL.name==="Miio One"&&operator&&String(operator).indexOf("Powerdot")>-1&&region==="Continente"&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1)){
     var _d=function(v){return v==null?v:v*0.55;};
     var _ov=_base.override?Object.assign({},_base.override):{name:"Powerdot"};
     _ov.miioOnePwd=true;
@@ -10615,8 +10615,8 @@ function costBlockHTML(title,feeKwh,feeMin,flat,kw,flag,cur,iva,operator,siteCod
      para o matching das correções; F.feed guarda sempre as tarifas
      atuais do feed (feeKwh/feeMin/flat). */
   var F=route
-    ? resolveFees(route.op,route.cur,route.fees[0],route.fees[1],route.fees[2],siteCode,feeKw!=null?feeKw:kw,route.conn,pointId)
-    : resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,feeKw!=null?feeKw:kw,conn,pointId);
+    ? resolveFees(route.op,route.cur,route.fees[0],route.fees[1],route.fees[2],siteCode,feeKw!=null?feeKw:kw,route.conn,pointId,iva&&iva.label)
+    : resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,feeKw!=null?feeKw:kw,conn,pointId,iva&&iva.label);
   if(route)F.feed={kwh:feeKwh,min:feeMin,flat:flat};
   if(F.blended!=null)return blendedBlockHTML(title,F,iva||{rate:0.23,label:"Continente"},kw,cur,volt,amps);
   if(!F.override){
@@ -19604,7 +19604,7 @@ function routeOf(s,p){
 }
 function resolvePointFees(s,p){
   var r=routeOf(s,p);
-  var F=resolveFees(r.op,r.cur,r.fees[0],r.fees[1],r.fees[2],s[0],pointFeeKw(p),r.conn,p[8]);
+  var F=resolveFees(r.op,r.cur,r.fees[0],r.fees[1],r.fees[2],s[0],pointFeeKw(p),r.conn,p[8],ivaFor(s[2]).label);
   F.feed={kwh:p[3],min:p[4],flat:p[5]};
   return F;
 }
