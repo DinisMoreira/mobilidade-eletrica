@@ -30977,7 +30977,16 @@ function planGmapsTrivial(runs,i){
      como misto em planGmapsAbsorb, qualquer que seja o tamanho. */
   if(r.regime==="isento")return false;
   if(r.regime==="com")return r.km<=8&&r.cents<=100&&!r.unknown;
-  return edge?r.km<=5:r.km<=15;
+  if(edge)return r.km<=5;
+  /* Livre entre pagos: teto de 7 km (Dinis, 2026-12-25) e, acima
+     de 3 km, mesma via dos dois lados quase só auto-estrada —
+     como em planGmapsRuns. Acima disso fica troço «sem» próprio
+     (A28 Angeiras–Póvoa 12,3 km, A29 Maceda–Miramar 17,1 km). */
+  if(r.km<=3)return true;
+  var before=runs[i-1],after=runs[i+1];
+  return r.km<=7&&r.km>0&&r.mwKm/r.km>=0.8
+    &&!!before&&!!after&&!!before.refLast
+    &&before.refLast===after.refFirst;
 }
 /* Regime do troço fundido: «com» se algum fragmento paga na
    classe (misto isento+pagante é «Com portagens» com o total da
@@ -31568,7 +31577,11 @@ function planGmapsUrl(origin,destination,waypoints,regime){
    planeadas do segmento (identidade nó→nó, km, cêntimos conhecidos
    via tollEdgeInfo). ok=false se a alternativa atravessar preço por
    confirmar ou não houver rota. */
-var PLAN_GMAPS_MERGE={maxSemKm:20,minOverlapPct:70,wholeMinOverlapPct:90,
+/* maxSemKm: teto de 7 km para fundir um troço livre num pago
+   (Dinis, 2026-12-25; era 20 km e deixava secções livres nomeadas
+   a vermelho). Entre pagos, acima de 3 km exige ainda a mesma via
+   dos dois lados — ver o ciclo de fusões validadas. */
+var PLAN_GMAPS_MERGE={maxSemKm:7,minOverlapPct:70,wholeMinOverlapPct:90,
   maxKmDeltaKm:1,maxKmDeltaFrac:0.10};
 
 var PLAN_GMAPS_BIAS_MARGIN=0.10;
@@ -32184,6 +32197,8 @@ function planGmapsLegs(A,B,pts){
       fromLabel:ri===0?(A.label||"partida"):bounds[ri-1].label,
       toLabel:ri===runs.length-1?(B.label||"destino"):bounds[ri].label,
       extraWaypoints:[],mergeInfo:[],mergeAttempts:[],noMerge:false,
+      refFirst:run.refFirst||null,refLast:run.refLast||null,
+      mwKm:run.mwKm||0,
       residualAmbiguity:[],corridorAssessed:false,splitInfo:[],
       splitBounds:transitions.filter(function(t){
         return t.km>(ri===0?0:bounds[ri-1].km)+0.05
@@ -32232,6 +32247,12 @@ function planGmapsLegs(A,B,pts){
       var prevCom=!!(prevLeg&&prevLeg.regime!=="sem");
       var nextCom=!!(nextLeg&&nextLeg.regime!=="sem");
       if(!prevCom&&!nextCom)continue;
+      /* Entre pagos e acima de 3 km, só funde com a mesma via dos
+         dois lados (teto de 7 km acima; Dinis, 2026-12-25) — uma
+         travessia livre entre vias pagas diferentes fica «sem». */
+      if(prevCom&&nextCom&&semKm>3
+         &&!(prevLeg.refLast&&prevLeg.refLast===nextLeg.refFirst))
+        continue;
       if(best&&semKm>=best.semKm)continue;
       best={i:bi,semKm:semKm,prevCom:prevCom,nextCom:nextCom};
     }
@@ -32361,7 +32382,11 @@ function planGmapsLegs(A,B,pts){
       extraWaypoints:existingExtra.concat(extra)
         .sort(function(a,b){return a.km-b.km;}),
       mergeInfo:mergeInfo,mergeAttempts:mergeAttempts,
-      noMerge:false,residualAmbiguity:mergedResidual,
+      noMerge:false,refFirst:raw[lo].refFirst||null,
+      refLast:raw[hi].refLast||null,
+      mwKm:raw.slice(lo,hi+1).reduce(function(s,l){
+        return s+(l.mwKm||0);},0),
+      residualAmbiguity:mergedResidual,
       corridorAssessed:false,splitInfo:[],
       splitBounds:transitions.filter(function(t){
         return t.km>spanStart+0.05&&t.km<spanEnd-0.05;})});
