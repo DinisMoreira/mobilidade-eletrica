@@ -30913,11 +30913,14 @@ function planGmapsRuns(pts){
     if(run.regime!=="sem"||ri===0||ri===runs.length-1)return;
     var before=runs[ri-1],after=runs[ri+1];
     if(before.regime==="sem"||after.regime==="sem")return;
-    if(run.km>0&&(run.km<=3||(run.mwKm/run.km>=0.8
-       &&((before.refLast&&before.refLast===after.refFirst)||run.km<=20)))){
-      /* Livre entre pórticos da mesma via: mesmo regime dos dois
-         lados, ou «com» se um lado paga e o outro é isento
-         (troço misto isento+pagante é «Com portagens»). */
+    if(run.km>0&&run.km<=20&&(run.km<=3||run.mwKm/run.km>=0.8)){
+      /* Livre curto entre pórticos: mesmo regime dos dois lados,
+         ou «com» se um lado paga e o outro é isento (troço misto
+         isento+pagante é «Com portagens»). Teto de 20 km: desvio
+         livre longo entre trocos pagos da mesma via (ex. sair da
+         A1 em Condeixa, 102 km grátis pela A13, reentrar na A1 em
+         Torres Novas) fica «sem»/verde — sem teto, a igualdade de
+         via dos dois lados pintava a A13 inteira a vermelho. */
       run.regime=before.regime===after.regime?before.regime:"com";
       run.tolled=true;
       if(!run.refFirst)run.refFirst=before.refLast||after.refFirst;
