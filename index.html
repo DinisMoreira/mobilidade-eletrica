@@ -2080,6 +2080,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
               <option value="EDP" data-price="">EDP</option>
               <option value="Galp" data-price="">Galp</option>
               <option value="Atlante" data-price="">Atlante</option>
+              <option value="AtlanteGo" data-price="">AtlanteGo</option>
               <option value="Prio" data-price="">Prio</option>
               <option value="Iberdrola" data-price="">Iberdrola</option>
               <option value="Via Verde" data-price="">Via Verde</option>
@@ -8611,15 +8612,24 @@ function blendedFor(operator,feeKwh,feeMin,flat){
 function resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId,region){
   var _base=resolveFeesBase(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId);
   
-  if(BILL.name==="Atlante"&&kw!=null&&kw>=50&&!(_base.override&&(_base.override.cntAllIn||_base.override.tslAllIn))){
-    var _atlRate=pricingEpochDay()>=hoursEpochDay(2027,1,1)?0.60:0.55;
+  if((BILL.name==="Atlante"||BILL.name==="AtlanteGo")&&kw!=null&&kw>=50&&!(_base.override&&(_base.override.cntAllIn||_base.override.tslAllIn))){
+    var _atlGo=BILL.name==="AtlanteGo";
+    var _atlRate=pricingEpochDay()>=hoursEpochDay(2027,1,1)?(_atlGo?0.54:0.60):(_atlGo?0.49:0.55);
     return {kwh:feeKwh,min:feeMin,flat:flat,minAfter:0,act:0,minLabel:null,blended:_atlRate,blendedVat:true,
-      override:{name:"Atlante",desc:"preço único tudo incluído de €"+_atlRate.toFixed(2).replace(".",",")+"/kWh com IVA (postos \u226550 kW, sem subscrição; ChargeBack não incluído)",source:"atlante.energy — tarifas myAtlante",blend:true,atlAllIn:true,rate:_atlRate},
+      override:{name:_atlGo?"AtlanteGo":"Atlante",desc:"preço único tudo incluído de €"+_atlRate.toFixed(2).replace(".",",")+"/kWh com IVA (postos \u226550 kW, "+(_atlGo?"subscrição AtlanteGo":"sem subscrição")+"; ChargeBack não incluído)",source:"atlante.energy — tarifas myAtlante",blend:true,atlAllIn:true,rate:_atlRate},
       feed:{kwh:feeKwh,min:feeMin,flat:flat}};
   }
   /* Miio One: −45% na tarifa do operador nos postos Powerdot
      (Portugal Continental, até 31/12/2026 — miio.com/pt/miio-one).
      Aplica-se às pernas OPC resolvidas; energia/TAR/EGME intactos. */
+  /* Galp Electric: minimo -20% na componente de energia nos pontos
+     da rede Galp aderentes via app Mundo Galp, ate 31/12/2026
+     (galp.com). Lista de aderentes e split energia/TAR nao
+     publicados: aplica-se a todo o operador com "Galp" no nome,
+     sobre o preco de energia configurado (ja com TAR), a confirmar.
+     So assinala; o desconto entra em totalCalc. OPC intacto. */
+  if(BILL.name==="Galp"&&operator&&String(operator).indexOf("Galp")>-1&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1))
+    return Object.assign({},_base,{galpPromo:true});
   if(BILL.name==="Miio One"&&operator&&String(operator).indexOf("Powerdot")>-1&&region==="Continente"&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1)){
     var _d=function(v){return v==null?v:v*0.55;};
     var _ov=_base.override?Object.assign({},_base.override):{name:"Powerdot"};
@@ -10422,14 +10432,15 @@ function energyRateFor(iva){
   if(iva&&iva.label==="Açores")return BILL.energyAco;
   return BILL.energy;
 }
-function totalCalc(opTotal,E,iva,tarRate,opAct){
-  var er=energyRateFor(iva);
-  if(er==null||!(E>0))return null;
+function totalCalc(opTotal,E,iva,tarRate,opAct,galpPromo){
+  var erBase=energyRateFor(iva);
+  if(erBase==null||!(E>0))return null;
+  var er=galpPromo?erBase*0.8:erBase;
   var tr=(tarRate==null||isNaN(tarRate))?BILL.tarBT:tarRate, oa=opAct||0;
   var eEnergy=er*E, eTar=tr*E, eIec=BILL.iec*E;
   var sub=opTotal+oa+eEnergy+eTar+eIec+BILL.egme+BILL.act;
   var vat=sub*iva.rate;
-  return {op:opTotal,opAct:oa,energy:eEnergy,energyRate:er,tar:eTar,tarRate:tr,iec:eIec,egme:BILL.egme,act:BILL.act,sub:sub,vat:vat,total:sub+vat,perKwh:(sub+vat)/E,iva:iva,E:E};
+  return {op:opTotal,opAct:oa,energy:eEnergy,energyRate:er,energyRateBase:erBase,galpPromo:!!galpPromo,galpDiscount:(erBase-er)*E,tar:eTar,tarRate:tr,iec:eIec,egme:BILL.egme,act:BILL.act,sub:sub,vat:vat,total:sub+vat,perKwh:(sub+vat)/E,iva:iva,E:E};
 }
 /* Resumo da sessão no topo da secção «Preço total estimado da sessão» —
    quatro métricas em destaque, sem texto de enchimento: Total (com «desde»
@@ -10524,7 +10535,7 @@ function costDetailOpenHTML(hint){
 }
 function totalBlockHTML(c,iva,ctx){
   ctx=ctx||{};
-  var t=totalCalc(c.total,c.energy,iva,ctx.tarRate,ctx.opAct);
+  var t=totalCalc(c.total,c.energy,iva,ctx.tarRate,ctx.opAct,ctx.galpPromo);
   if(!t)return '<div class="cost-block"><h4>Preço total estimado</h4><p class="small">Defina o preço da energia (€/kWh) da sua CEME na secção «Definições» para ver o preço total estimado desta sessão — o feed MOBI.E não inclui o preço da energia.</p>'+(ctx.incomplete?incompleteWarnHTML():"")+'</div>'+(ctx.opGroupBlock||"");
   var periodLbl=BILL.weekend?"vazio · fim de semana (sáb–dom)":(BILL.period==="vz"?"vazio":"fora de vazio");
   var gEnergy=t.energy+t.act, gOp=c.total+t.opAct, gTax=t.tar+t.iec+t.egme+t.vat;
@@ -10545,6 +10556,7 @@ function totalBlockHTML(c,iva,ctx){
    +'<div class="cost-group"><div class="cost-line cost-group-head"><span>Energia</span><span>'+eur(gEnergy)+'</span></div>'
    +'<div class="cost-line cost-tariff"><span>Tarifa — por kWh</span><span>'+eur(t.energyRate,3)+'/kWh sem IVA</span></div>'
    +'<div class="cost-line"><span>Energia — '+esc(BILL.name)+' ('+fmtNum(t.E)+' kWh)</span><span>'+eur(t.energy)+'</span></div>'
+   +(t.galpPromo?'<p class="small cost-part">Desconto Galp de −20% aplicado à componente de energia (rede Galp aderente via app Mundo Galp, até 31/12/2026 — a confirmar): '+eur(t.energyRateBase,3)+'/kWh → '+eur(t.energyRate,3)+'/kWh sem IVA (−'+eur(t.galpDiscount)+').</p>':"")
    +(t.act>0?'<div class="cost-line"><span>Ativação da CEME (por sessão)</span><span>'+eur(t.act)+'</span></div>':"")
    +'</div>'
    +(ctx.opGroup||"")
@@ -10714,7 +10726,7 @@ function costBlockHTML(title,feeKwh,feeMin,flat,kw,flag,cur,iva,operator,siteCod
   }
   var opHead='<div class="cost-line cost-group-head"><span>Posto de carregamento'+(inc?' — tarifa do operador por confirmar (feed: €0,00)':(F.override?' — tarifa OPC da '+esc(F.override.name)+' (a confirmar)':' — tarifa do feed MOBI.E'))+'</span><span>'+desde+eur(c.total+F.act)+'</span></div>';
   var opLines=opHead+tariffLines+effLine+partLines+kwhLine+minLine+flatLine+actLine;
-  var ctx={tarRate:tarFor(cur,kw,siteCode),tarLvl:tarLevel(cur,kw,siteCode),opAct:F.act,opFlat:c.flat>0?c.flat:0,ovName:F.override?F.override.name:null,incomplete:inc,effKw:ep.kw,
+  var ctx={tarRate:tarFor(cur,kw,siteCode),tarLvl:tarLevel(cur,kw,siteCode),opAct:F.act,galpPromo:!!F.galpPromo,opFlat:c.flat>0?c.flat:0,ovName:F.override?F.override.name:null,incomplete:inc,effKw:ep.kw,
     opGroup:'<div class="cost-group">'+opLines+'</div>',
     opGroupBlock:'<div class="cost-block"><h4>Posto de carregamento — '+title+'</h4>'+opLines+'</div>'};
   return totalBlockHTML(c,iva||{rate:0.23,label:"Continente"},ctx);
@@ -19749,7 +19761,7 @@ function pointTotalPerKwh(s,p){
   var c=costCalc(F.kwh,F.min,F.flat,ep.kw,undefined,F.minAfter,
                  {profile:CAR,chargerKw:ep.kw,cur:p[7]},F.tier,F.tg);
   if(!c)return null;
-  var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act);
+  var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act,F.galpPromo);
   return t?t.perKwh:null;
 }
 function mapFiltered(){
@@ -22414,7 +22426,7 @@ function sitePriceInfo(s){
       var c=costCalc(F.kwh,F.min,F.flat,ep.kw,undefined,F.minAfter,{profile:CAR,chargerKw:ep.kw,cur:p[7]},F.tier,F.tg);
       if(c){
         var opEff=(c.total+F.act)/c.energy;
-        var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act);
+        var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act,F.galpPromo);
         if(inc){
           if(bestInc===null||opEff<bestInc||(opEff===bestInc&&p[2]==="available"&&pts[bestIncEffPt][2]!=="available")){bestInc=opEff;bestIncEffPt=j;}
           if(t&&(bestIncTotal===null||t.perKwh<bestIncTotal||(t.perKwh===bestIncTotal&&p[2]==="available"&&pts[bestIncTotalPt][2]!=="available"))){bestIncTotal=t.perKwh;bestIncTotalPt=j;}
@@ -22623,7 +22635,7 @@ function computeHomeKpiPrices(){
       var c=costCalc(F.kwh,F.min,F.flat,ep.kw,undefined,F.minAfter,
                      {profile:CAR,chargerKw:ep.kw,cur:p[7]},F.tier,F.tg);
       if(!c)return;
-      var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act);
+      var t=totalCalc(c.total,c.energy,iva,tarFor(p[7],p[1],s[0]),F.act,F.galpPromo);
       if(t)prices.push(t.perKwh);
     });
   });
@@ -24642,8 +24654,9 @@ var CEME_PRESETS={
  "Miio":{fv:[0.27,0.33,0.33],egme:0,note:"€0,27/kWh no Continente (miio.com, até 31/12/2026); ilhas €0,33 a confirmar. EGME não cobrada em separado."},
  "Miio One":{fv:[0.20,0.26,0.26],egme:0,note:"Miio €0,27 − desconto miio one €0,07/kWh; −45% na tarifa do operador Powerdot aplicado (até 31/12/2026). Mensalidade (€4,99) não incluída; ilhas a confirmar."},
  "EDP":{fv:[0.2678,0.2678,0.2678],egme:0.1088,tarIncl:true,note:"EDP Charge simples €0,2678/kWh já com TAR (tabela EDP, jul/2026) + EGME oficial. Bi-horária, desconto de cliente e preço fixo 21–31/12/2026 em postos EDP (só cliente de energia EDP) não aplicados; a confirmar."},
- "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Desconto mínimo de 20% nos pontos Galp aderentes via app Mundo Galp (até 31/12/2026) e descontos de plano não aplicados."},
- "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo (€7,99/mês, €0,49/kWh) não incluída. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
+ "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Desconto mínimo de 20% na componente de energia aplicado nos pontos da rede Galp via app Mundo Galp (até 31/12/2026, aderentes a confirmar); desconto de 30% com eletricidade Galp em casa não aplicado."},
+ "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo tem preset próprio. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
+ "AtlanteGo":{fv:[0.15,0.15,0.15],fv2027:[0.14,0.14,0.14],egme:0.1088,note:"Subscrição €7,99/mês não incluída. Postos \u226550 kW: preço único tudo incluído €0,49/kWh com IVA até 31/12/2026 (€0,54 desde 01/01/2027), em toda a rede rápida nacional. ChargeBack em GreenGems (50% rede Atlante/20% terceiros em 2026; 25%/10% de 01/01 a 18/03/2027) não deduzido — crédito p/ sessões futuras. Abaixo de 50 kW: energia €0,15/kWh (€0,14 desde 01/01/2027) + TAR/EGME."},
  "Prio":{fv:[0.1399,0.1399,0.1399],vz:[0.1499,0.1499,0.1499],egme:0.1088,note:"Prio Electric bi-horária (ciclo diário: vazio 22:00–08:00) sem TAR: €0,1399 fora de vazio · €0,1499 vazio (tarifário Prio, jun/2026); TAR e EGME acrescem."},
  "Iberdrola":{fv:[0.2486,0.2486,0.2486],egme:0.1088,tarIncl:true,note:"€0,2486/kWh já com TAR (condições CEME Iberdrola, 2026) + EGME oficial. Desconto de cliente de 20% não aplicado."},
  "Via Verde":{fv:[0.148,0.148,0.148],egme:0.1088,note:"Energia €0,148/kWh sem TAR, a confirmar; TAR e EGME acrescem. Ilhas a confirmar."},
@@ -24656,6 +24669,7 @@ var CEME_LAST_APPLIED=null;
 function cemePresetValuesAt(name,weekend,hour){
   var pr=CEME_PRESETS[name]; if(!pr)return null;
   if(pr.vz&&(hour>=22||hour<8))return pr.vz;
+  if(pr.fv2027&&pricingEpochDay()>=hoursEpochDay(2027,1,1))return pr.fv2027;
   return pr.fv;
 }
 function cemePresetValues(name){
@@ -26917,6 +26931,7 @@ function planMarginalLB(pt,F,tar){
     if(F.kwh)op+=F.kwh;
     if(F.min)op+=F.min*60/pt.effKw;
   }
+  if(F.galpPromo)er*=0.8;
   return (er+(tar||0)+BILL.iec+op)*(1+pt.iva.rate);
 }
 /* Custo e tempo de carregar de socFrom% a socTo% num ponto candidato,
@@ -26934,8 +26949,10 @@ function planCharge(pt,socFrom,socTo,elapsedMin,opts){
      cache nunca fica desatualizada face ao perfil/CEME. O tempo de
      carga não depende do relógio; o total sim (banda/perna/TAR). */
   var cache=pt._chgCache||(pt._chgCache=new Map());
-  var key=(Math.round(socFrom*10000)*1000000+Math.round(socTo*10000))*64
-          +clock.hour*2+(clock.weekend?1:0);
+  var _yrIdx=tariffYearForEpochDay(clock.epochDay!=null
+    ?clock.epochDay:lisbonTodayEpochDay()+(clock.dayOffset||0))-2026;
+  var key=((Math.round(socFrom*10000)*1000000+Math.round(socTo*10000))*64
+          +clock.hour*2+(clock.weekend?1:0))*4+_yrIdx;
   if(cache.has(key)){
     var hit=cache.get(key);
     /* O relógio não faz parte do valor em cache (a chave é só a
@@ -26962,7 +26979,7 @@ function planCharge(pt,socFrom,socTo,elapsedMin,opts){
                      {profile:profile,chargerKw:pt.effKw,cur:pt.cur},
                      F.tier,F.tg);
       if(c){
-        var t=withPricingClock(clock,function(){return totalCalc(c.total,E,pt.iva,fees.tar,F.act);});
+        var t=withPricingClock(clock,function(){return totalCalc(c.total,E,pt.iva,fees.tar,F.act,F.galpPromo);});
         if(t)res={total:t.total,mins:c.mins,energy:E};
       }
     }
@@ -27063,7 +27080,7 @@ function planSitePoints(i,s,opts,shared){
       var feeSig=function(F){
         return [F.kwh,F.min,F.flat,F.act,F.minAfter,F.blended,
                 F.tier?F.tier.r1+"/"+F.tier.r2+"/"+F.tier.until:"",
-                F.tg?F.tg.kwhRate+"/"+F.tg.minRate+"/"+F.tg.until:""]
+                F.tg?F.tg.kwhRate+"/"+F.tg.minRate+"/"+F.tg.until:"",F.galpPromo?1:0]
                .join("|");
       };
       var sensitive=!!(pt.F.override
