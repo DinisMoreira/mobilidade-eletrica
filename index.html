@@ -516,7 +516,7 @@ li.incompat{opacity:.55}
 #start-dot span{position:absolute;bottom:115%;left:50%;transform:translateX(-50%);color:#1D4ED8;font-weight:700;font-size:.78rem;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap}
 #start-dot.dest{background:#b3372c}
 #start-dot.dest span{color:#b3372c}
-/* Secção «Pontos deste local»: separada da lista de detalhes do posto
+/* Secção «Pontos deste posto»: separada da lista de detalhes do posto
    por espaço e uma linha, para a divisão se perceber à primeira vista. */
 .pts-section{margin-top:30px;padding-top:20px;border-top:2px solid var(--line)}
 .pts-section>h3{font-size:1.18rem;margin:0 0 6px}
@@ -20073,8 +20073,8 @@ function siteVIRows(s){
       }).join(" · ")
     : "Não registada no feed";
   var vaConf=pts.some(function(p){return !!POINT_VA_OVERRIDES[p[8]];})
-    ?' <span class="small">(corrigida, a confirmar — ver «Pontos deste local»)</span>':"";
-  var vary=(vList.length>1||as.length>1)?' <span class="small">(varia por ponto — ver «Pontos deste local»)</span>':"";
+    ?' <span class="small">(corrigida, a confirmar — ver «Pontos deste posto»)</span>':"";
+  var vary=(vList.length>1||as.length>1)?' <span class="small">(varia por ponto — ver «Pontos deste posto»)</span>':"";
   return '<tr><th>Tensão do carregador</th><td>'+vTxt+vary+vaConf+'</td></tr>'
    +'<tr><th>Amperagem (corrente máxima)</th><td>'+fmtVals(as,"A")+'</td></tr>';
 }
@@ -20115,8 +20115,8 @@ function mapPointsHTML(s){
     return out;
   };
   var head=pts.slice(0,3), rest=pts.slice(3);
-  var out='<div class="pts-section"><h3>Pontos deste local ('+pts.length+')</h3>'
-   +'<div class="pt-list" role="group" aria-label="Pontos deste local">'
+  var out='<div class="pts-section"><h3>Pontos deste posto ('+pts.length+')</h3>'
+   +'<div class="pt-list" role="group" aria-label="Pontos deste posto">'
    +head.map(function(p,j){return rowHTML(p,j);}).join("")
    +'</div>';
   if(rest.length){
@@ -20125,7 +20125,7 @@ function mapPointsHTML(s){
      +'<summary><span class="pts-more-label">Ver restantes '+rest.length+(rest.length===1?' ponto':' pontos')+(selHidden?' (inclui o selecionado)':'')+'</span>'
      +'<span class="pts-less-label">Mostrar menos pontos</span>'
      +'<span class="pts-more-chev" aria-hidden="true">›</span></summary>'
-     +'<div class="pt-list" role="group" aria-label="Restantes pontos deste local">'
+     +'<div class="pt-list" role="group" aria-label="Restantes pontos deste posto">'
      +rest.map(function(p,k){return rowHTML(p,k+3);}).join("")
      +'</div></details>';
   }
