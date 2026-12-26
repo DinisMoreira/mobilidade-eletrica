@@ -1497,7 +1497,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
         <span><span class="dot" style="background:#e8a317"></span>Em utilização — <span id="home-leg-chg">1 181</span></span>
         <span><span class="dot" style="background:#b3372c"></span>Indisponíveis ou desconhecidos — <span id="home-leg-unavail">2 770</span></span>
       </div>
-      <details class="more"><summary>Saber mais sobre os totais e o estado da rede</summary><p class="small">Os números são uma fotografia de 26 dez 2026 (07:30 UTC) — o estado muda ao longo do dia. A repartição acima soma 20 226 pontos; o mapa cobre os 9 082 locais do inventário de 26 dez (20 226 pontos, 20 220 com potência registada).</p></details>
+      <details class="more"><summary>Saber mais sobre os totais e o estado da rede</summary><p class="small">Os números são uma fotografia de 26 dez 2026 (07:30 UTC) — o estado muda ao longo do dia. A repartição acima soma 20 226 pontos; o mapa cobre os 9 082 postos do inventário de 26 dez (20 226 pontos, 20 220 com potência registada).</p></details>
       <p class="small live-fresh" aria-live="polite"></p>
       <div class="caveat live-stale" role="alert" style="display:none"><strong>Dados de estado desatualizados.</strong> O estado mostrado é o último conhecido — feed MOBI.E publicado às <span class="live-when">07:30 de 26 dez 2026</span> — e pode já não refletir a rede. Confirme na app do operador antes de se deslocar.</div>
     </div>
@@ -1663,13 +1663,13 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
           <button type="button" id="flt-clear">Limpar filtros</button>
         </div>
         <details class="more"><summary>Saber mais sobre como os filtros se combinam</summary><p class="small">Um posto tem de passar em todos os filtros ativos para aparecer. Preço, potência e tomadas consideram só os pontos compatíveis com o seu carro. «Limpar filtros» repõe as predefinições.</p></details>
-        <p class="small" id="map-count" aria-live="polite" tabindex="-1">A carregar os locais…</p>
+        <p class="small" id="map-count" aria-live="polite" tabindex="-1">A carregar os postos…</p>
         <button type="button" id="flt-close" class="flt-close">Colapsar filtros</button>
       </details>
       </div>
       <div class="map-main">
       <div class="map-wrap">
-        <div id="map" role="application" aria-label="Mapa interativo dos locais de carregamento"></div>
+        <div id="map" role="application" aria-label="Mapa interativo dos postos de carregamento"></div>
         <div id="map-fallback">
         <div class="map-fallback-imgwrap"><img src="assets/map-portugal.png" width="1000" height="560" alt="Mapa de Portugal continental — imagem de reserva"/></div>
         <p class="small"><a href="https://www.facebook.com/maps/attribution_terms" target="_blank" rel="noopener">© OpenStreetMap contributors, Map Data Legal Notices</a></p>
@@ -1690,7 +1690,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
       </div>
       <div class="caveat live-stale" role="alert" style="display:none"><strong>Dados de estado desatualizados.</strong> O estado mostrado é o último conhecido — feed MOBI.E publicado às <span class="live-when">07:30 de 26 dez 2026</span> — e pode já não refletir a rede. Confirme na app do operador antes de se deslocar.</div>
       <div id="price-legend" aria-live="polite"></div>
-      <div id="map-detail"><p class="small">Nenhum local selecionado — toque num marcador do mapa para ver aqui os detalhes e o preço total por kWh desse local, com CEME, taxas e IVA.</p></div>
+      <div id="map-detail"><p class="small">Nenhum posto selecionado — toque num marcador do mapa para ver aqui os detalhes e o preço total por kWh desse posto, com CEME, taxas e IVA.</p></div>
       <div class="map-tools-row">
         <div class="map-tool-group" role="group" aria-labelledby="map-tool-colors">
           <span class="map-tool-lab" id="map-tool-colors">Cores dos marcadores <span>— anel exterior</span></span>
@@ -20503,7 +20503,7 @@ function showMapDetail(i,coloc){
     });
   });
 }
-var MAP_PLACEHOLDER='<p class="small">Nenhum local selecionado — toque num marcador do mapa para ver aqui os detalhes e o preço total por kWh desse local, com CEME, taxas e IVA.</p>';
+var MAP_PLACEHOLDER='<p class="small">Nenhum posto selecionado — toque num marcador do mapa para ver aqui os detalhes e o preço total por kWh desse posto, com CEME, taxas e IVA.</p>';
 /* Scroll até à informação do posto: só em seleção explícita do
    utilizador, nunca em re-renderizações (filtros, cores, região,
    perfil, rotas — essas chamam showMapDetail diretamente, sem
@@ -22814,10 +22814,10 @@ function interiorLegendHTML(){
   });
   return '<details class="legend-interior"'+(legendOpenState("legend-interior",LEGEND_INTERIOR_OPEN)?' open':'')+'><summary><span>Interior — estado dos pontos'+(CAR?' compatíveis com o seu carro':'')+' às '+stateClock()+'</span><span class="legend-interior-chev" aria-hidden="true">›</span></summary>'
    +'<div class="legend">'
-   +'<span><span class="dot" style="background:'+STATUS_FILL.avail+'"></span>Verde — todos disponíveis — '+fmt(nAvail)+' locais</span>'
-   +'<span><span class="dot" style="background:'+STATUS_FILL.mixed+'"></span>Amarelo — pelo menos 1 em utilização e 1 disponível — '+fmt(nMixed)+' locais</span>'
-   +'<span><span class="dot" style="background:'+STATUS_FILL.chg+'"></span>Laranja — todos em utilização — '+fmt(nChg)+' locais</span>'
-   +'<span><span class="dot" style="background:'+STATUS_FILL.none+'"></span>Cinzento — fechado, desligado ou estado desconhecido — '+fmt(nClosed+nNone)+' locais</span>'
+   +'<span><span class="dot" style="background:'+STATUS_FILL.avail+'"></span>Verde — todos disponíveis — '+fmt(nAvail)+' postos</span>'
+   +'<span><span class="dot" style="background:'+STATUS_FILL.mixed+'"></span>Amarelo — pelo menos 1 em utilização e 1 disponível — '+fmt(nMixed)+' postos</span>'
+   +'<span><span class="dot" style="background:'+STATUS_FILL.chg+'"></span>Laranja — todos em utilização — '+fmt(nChg)+' postos</span>'
+   +'<span><span class="dot" style="background:'+STATUS_FILL.none+'"></span>Cinzento — fechado, desligado ou estado desconhecido — '+fmt(nClosed+nNone)+' postos</span>'
    +'</div></details>';
 }
 function renderBatteryLegend(el){
@@ -22840,7 +22840,7 @@ function renderBatteryLegend(el){
    +'<p class="small" style="margin:0 0 4px"><strong>Anel exterior — bateria à chegada (estimativa'+(TRIP.noTolls?', sem portagens':'')+')</strong>, a partir de '+esc(startLabelText())+', com '+fmtNum(TRIP.battNow)+'% de bateria:</p>'
    +'<div class="price-grad" aria-hidden="true"></div>'
    +'<div class="price-grad-labels"><span>100% à chegada</span><span>0% à chegada</span></div>'
-   +'<div class="legend" style="margin-top:6px"><span><span class="dot" style="background:#9aa5a0"></span>Cinzento — inalcançável sem carregar pelo caminho — '+fmt(nUnreach)+' locais</span>'
+   +'<div class="legend" style="margin-top:6px"><span><span class="dot" style="background:#9aa5a0"></span>Cinzento — inalcançável sem carregar pelo caminho — '+fmt(nUnreach)+' postos</span>'
    +'<span><span class="dot" style="background:#1D4ED8"></span>Azul — ponto de partida</span></div>'
    +(ROAD.failed?'<p class="small" style="margin:6px 0 0"><strong>'+(TRIP.noTolls?'Não foi possível carregar a rede viária incorporada: sem ela não é possível calcular rotas sem portagens, por isso os anéis ficam a cinzento.':'Não foi possível carregar a rede viária incorporada: as distâncias são estimadas (linha reta × 1,3).')+'</strong></p>'
      :(ROAD.loading?'<p class="small" style="margin:6px 0 0">A carregar a rede viária e a calcular as rotas'+(TRIP.noTolls?' sem portagens':'')+' a partir da partida — as cores atualizam de seguida.</p>':''))
@@ -22851,7 +22851,7 @@ function renderPriceLegend(){
   var el=document.getElementById("price-legend"); if(!el)return;
   if(COLOR_MODE==="battery"){renderBatteryLegend(el);return;}
   if(!MAP_SITES||!PRICE_SCALE){
-    el.innerHTML='<p class="small">A carregar a escala de preços dos locais…</p>';
+    el.innerHTML='<p class="small">A carregar a escala de preços dos postos…</p>';
     return;
   }
   var nPriced=0, nInc=0;
