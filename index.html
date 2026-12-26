@@ -1673,8 +1673,8 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
         <div id="map-fallback">
         <div class="map-fallback-imgwrap"><img src="assets/map-portugal.png" width="1000" height="560" alt="Mapa de Portugal continental — imagem de reserva"/></div>
         <p class="small"><a href="https://www.facebook.com/maps/attribution_terms" target="_blank" rel="noopener">© OpenStreetMap contributors, Map Data Legal Notices</a></p>
-        <p class="small">O mapa interativo não está disponível neste navegador — use a pesquisa acima e escolha o local na lista pendente para ver os detalhes.</p>
-        <select id="map-picker" aria-label="Escolher local" style="display:none"></select>
+        <p class="small">O mapa interativo não está disponível neste navegador — use a pesquisa acima e escolha o posto na lista pendente para ver os detalhes.</p>
+        <select id="map-picker" aria-label="Escolher posto" style="display:none"></select>
         </div>
         <div id="start-dot" aria-hidden="true"><span>Partida</span></div>
       </div>
@@ -19949,10 +19949,10 @@ function renderMapCount(){
   if(!MAP_SITES)return;
   var idxs=mapFiltered(), total=idxs.length;
   document.getElementById("map-count").textContent=(total===MAP_SITES.length
-    ? fmt(total)+" locais no snapshot — toque num marcador do mapa para ver os detalhes de um local."
+    ? fmt(total)+" postos no snapshot — toque num marcador do mapa para ver os detalhes de um posto."
     : (total===0
       ? "Sem postos com estes filtros."
-      : fmt(total)+" de "+fmt(MAP_SITES.length)+" postos passam nos filtros — toque num marcador do mapa para ver os detalhes de um local."));
+      : fmt(total)+" de "+fmt(MAP_SITES.length)+" postos passam nos filtros — toque num marcador do mapa para ver os detalhes de um posto."));
   var emptyEl=document.getElementById("map-empty");
   if(emptyEl)emptyEl.hidden=total!==0;
   fillMapPicker(idxs);
@@ -19960,7 +19960,7 @@ function renderMapCount(){
 function fillMapPicker(idxs){
   var pk=document.getElementById("map-picker");
   if(!pk||pk.style.display==="none")return;
-  var cap=idxs.slice(0,1000), out='<option value="">Escolher local…</option>';
+  var cap=idxs.slice(0,1000), out='<option value="">Escolher posto…</option>';
   cap.forEach(function(i){var s=MAP_SITES[i];
     var incLbl=((PRICE_INFO&&PRICE_INFO[i]&&PRICE_INFO[i].hasInc)?' · preço incompleto':'')
       +(siteClosedNow(s[0])?' · '+hoursClosedShortLabel():'');
@@ -20080,7 +20080,7 @@ function siteVIRows(s){
 }
 function pointDetailHTML(s,j){
   var pts=s[11]||[];
-  if(!pts.length)return '<p class="small">Sem pontos registados no feed para este local — custo por kWh não calculável.</p>';
+  if(!pts.length)return '<p class="small">Sem pontos registados no feed para este posto — custo por kWh não calculável.</p>';
   var p=pts[j]||pts[0];
   var vi=pointVITxt(p);
   var title="Ponto "+(j+1)+" — "+connIcon(p[0])+esc(CONN_LABEL[p[0]]||"Conector")+" — "+(p[1]?p[1]+" kW "+p[7]:"potência não registada")+(vi?" · "+vi:"")+' · <span class="'+estadoCls(p[2])+'">'+esc(estadoTxt(p[2]))+'</span>';
@@ -20094,7 +20094,7 @@ function pointDetailHTML(s,j){
 }
 function mapPointsHTML(s){
   var pts=s[11]||[];
-  if(!pts.length)return '<p class="small">Sem pontos registados no feed para este local — custo por kWh não calculável.</p>';
+  if(!pts.length)return '<p class="small">Sem pontos registados no feed para este posto — custo por kWh não calculável.</p>';
   if(mapSelPoint<0||mapSelPoint>=pts.length){var fcClamp=defaultPoint(s); mapSelPoint=fcClamp>=0?fcClamp:0; mapSelManual=false;}
   
   var rowHTML=function(p,j){
