@@ -586,6 +586,10 @@ details.sites-more .site-list{margin:0}
 .site-row.filtered{opacity:.65}
 .site-row .pt-radio{border-color:var(--coloc-ink)}
 .site-row .pt-action{color:var(--coloc-ink)}
+/* Disponibilidade continua verde, mas no tom escuro/claro já usado
+   nos troços sem portagens: o verde de acento sobre o azul da linha
+   selecionada ficava abaixo de AA nos dois modos. */
+.site-row .avail{color:var(--leg-sem-ink)}
 .site-row .badge{background:var(--coloc-bg);border-color:var(--coloc-line);color:var(--coloc-muted)}
 .site-row[aria-pressed="true"] .pt-radio{border-color:var(--coloc-strong)}
 .site-row[aria-pressed="true"] .pt-radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--coloc-strong)}
