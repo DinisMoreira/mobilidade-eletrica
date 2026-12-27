@@ -1990,7 +1990,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
         <p class="small">O mapa interativo não está disponível neste navegador — use «Procurar lanço ou troço» nos filtros para ver o detalhe de um lanço; a legenda e o resumo continuam a descrever a rede.</p>
       </div>
       <div id="fr-empty" hidden><p class="small">Sem troços com estes filtros.</p><button type="button" id="fr-empty-clear">Limpar filtros</button></div>
-      <p class="small" id="fr-toll-year-warn" hidden>⚠ Portagens de 2026 — a tabela oficial de 2027 ainda não está aplicada; confirme antes de viajar.</p>
+      <p class="plan-warn" id="fr-toll-year-note" role="note" hidden>Preços de portagem da tabela de 2026 — a tabela oficial de 2027 ainda não foi aplicada; confirme antes de viajar.</p>
       <p class="small" id="fr-status" aria-live="polite">A carregar as estradas rápidas…</p>
       <p class="fr-live" id="fr-live" aria-live="polite"></p>
       </div>
@@ -24728,7 +24728,7 @@ var CEME_PRESETS={
  "Miio One":{fv:[0.20,0.26,0.26],egme:0,note2027:"Desconto Powerdot terminado a 31/12/2026; preço de energia de 2026 — a confirmar.",note:"Miio €0,27 − desconto miio one €0,07/kWh; −45% na tarifa do operador Powerdot aplicado (até 31/12/2026). Mensalidade (€4,99) não incluída; ilhas a confirmar."},
  "EDP":{fv:[0.2678,0.2678,0.2678],egme:0.1088,tarIncl:true,note:"EDP Charge simples €0,2678/kWh já com TAR (tabela EDP, jul/2026) + EGME oficial. Bi-horária, desconto de cliente e preço fixo 21–31/12/2026 em postos EDP (só cliente de energia EDP) não aplicados; a confirmar."},
  "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note2027:"Desconto Galp terminado a 31/12/2026.",note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Desconto mínimo de 20% na componente de energia aplicado nos pontos da rede Galp via app Mundo Galp (até 31/12/2026, aderentes a confirmar); desconto de 30% com eletricidade Galp em casa não aplicado."},
- "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo tem preset próprio. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
+ "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note2027:"Energia abaixo de 50 kW: preço de 2026 — a confirmar.",note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo tem preset próprio. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
  "AtlanteGo":{fv:[0.15,0.15,0.15],fv2027:[0.14,0.14,0.14],egme:0.1088,note:"Subscrição €7,99/mês não incluída. Postos \u226550 kW: preço único tudo incluído €0,49/kWh com IVA até 31/12/2026 (€0,54 desde 01/01/2027), em toda a rede rápida nacional. ChargeBack em GreenGems (50% rede Atlante/20% terceiros em 2026; 25%/10% de 01/01 a 18/03/2027) não deduzido — crédito p/ sessões futuras. Abaixo de 50 kW: energia €0,15/kWh (€0,14 desde 01/01/2027) + TAR/EGME."},
  "Prio":{fv:[0.1399,0.1399,0.1399],vz:[0.1499,0.1499,0.1499],egme:0.1088,note:"Prio Electric bi-horária (ciclo diário: vazio 22:00–08:00) sem TAR: €0,1399 fora de vazio · €0,1499 vazio (tarifário Prio, jun/2026); TAR e EGME acrescem."},
  "Iberdrola":{fv:[0.2486,0.2486,0.2486],egme:0.1088,tarIncl:true,note:"€0,2486/kWh já com TAR (condições CEME Iberdrola, 2026) + EGME oficial. Desconto de cliente de 20% não aplicado."},
@@ -24778,6 +24778,9 @@ function applyCemePreset(name,force){
       ?" Preço de energia com TAR de 2026 — a confirmar.":"")
     +(pr.note2027&&tariffYearForEpochDay(pricingEpochDay())>2026
       ?" "+pr.note2027:"")
+    +(!pr.note2027&&!pr.tarIncl&&!pr.fv2027
+      &&tariffYearForEpochDay(pricingEpochDay())>2026
+      ?" Preço de energia de 2026 — a confirmar.":"")
     +" Edite os valores se o seu contrato for diferente.";
 }
 document.getElementById("bill-ceme").addEventListener("change",function(){
@@ -24834,7 +24837,7 @@ document.getElementById("bill-day").addEventListener("change",function(){
 /* Aviso do ano das portagens nas Estradas rápidas (desde 1 jan
    2027 os preços mostrados continuam os de 2026). */
 function frTollYearWarnSync(){
-  ["fr-toll-year-warn","fr-toll-year-note"].forEach(function(id){
+  ["fr-toll-year-note"].forEach(function(id){
     var el=document.getElementById(id);
     if(el)el.hidden=lisbonTodayEpochDay()<hoursEpochDay(2027,1,1);
   });
@@ -24871,6 +24874,9 @@ function clockRolloverCheck(){
   renderBill();
   if(typeof planDtRefresh==="function")planDtRefresh();
   frTollYearWarnSync();
+  /* Detalhe/tooltip das Estradas rápidas já abertos ganham a nota
+     do ano das portagens sem reselecionar o lanço. */
+  if(dayChanged&&typeof frRefreshTip==="function")frRefreshTip();
   if(typeof defSaveSoon==="function")defSaveSoon();
 }
 var DEF_STORE_KEY="evpt-definicoes-v1";
@@ -26704,8 +26710,10 @@ function planDtParseInput(v){
            planLisbonWallAbsToMs(absMin))-absMin)<1e-9?absMin:null;
 }
 /* Cobertura conhecida dos dados datados: dias especiais Continente/
-   Pingo só 24/25/31 dez 2026 e 1 jan 2027; portagens/TAR/EGME são
-   os de 2026. Fora disso avisa-se em vez de fingir cobertura. */
+   Pingo só 24/25/31 dez 2026 e 1 jan 2027; TAR/EGME viram
+   automaticamente a 1 jan 2027, mas as portagens continuam as de
+   2026 até haver tabela oficial de 2027. Fora disso avisa-se em
+   vez de fingir cobertura. */
 function planDtCoverageWarn(absMin){
   if(absMin==null)return null;
   var day=Math.floor(absMin/1440);
@@ -26713,7 +26721,11 @@ function planDtCoverageWarn(absMin){
     return "Data fora da cobertura conhecida: horários especiais,"
       +" portagens e taxas são de anos anteriores — confirme"
       +" antes de viajar.";
-  if(day>=hoursEpochDay(2027,1,1))
+  if(day===hoursEpochDay(2027,1,1))
+    return "As portagens são ainda as de 2026 (tabela oficial de"
+      +" 2027 ainda não aplicada); TAR e EGME já são as de 2027"
+      +" — confirme antes de viajar.";
+  if(day>hoursEpochDay(2027,1,1))
     return "Data fora da cobertura conhecida: os horários especiais"
       +" (Natal/Ano Novo) só estão definidos até 1 jan 2027 e as"
       +" portagens são as de 2026 (tabela oficial de 2027 ainda"
