@@ -2159,7 +2159,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
               <option value="22">22:00</option>
               <option value="23">23:00</option>
             </select>
-            <details class="more"><summary>Saber mais sobre a hora da sessão</summary><span class="hint">A hora escolhe a tarifa nos postos com preço por hora do dia e, em dia útil, o período da TAR (vazio das 00:00 às 07:00). Por omissão, é a hora atual.</span></details>
+            <details class="more"><summary>Saber mais sobre a hora da sessão</summary><span class="hint">A hora escolhe a tarifa nos postos com preço por hora do dia e, em dia útil, o período da TAR (vazio das 00:00 às 07:00). Por omissão, é a hora atual. Nos Açores, preços e horários usam a hora local do posto (uma hora atrás).</span></details>
           </label>
           <label>Período horário da TAR
             <output id="bill-period" aria-label="Período horário da TAR">Fora de vazio</output>
@@ -2720,6 +2720,7 @@ function sessionClockForRegion(label){
   /* Cache por região/minuto: refreshPriceData chama isto por
      posto e Intl.formatToParts × 9 089 pesava segundos. */
   var _key=(SESSION_TOUCHED?"man:"+SESSION_HOUR+":"+(BILL.weekend?1:0)
+                              +":"+lisbonTodayEpochDay()
                             :"now:"+Math.floor(Date.now()/20000));
   if(SESSION_CLOCK_CACHE.key!==_key)
     SESSION_CLOCK_CACHE={key:_key,map:{}};
@@ -2809,7 +2810,8 @@ function tarPeriodAtWall(wallAbs,clock){
 function tarRateForSession(cur,kw,code,clock,mins){
   var per0=tarPeriodFor(clock?clock.weekend:BILL.weekend,
                         clock?clock.hour:SESSION_HOUR);
-  if(BILL.tarIncluded)return {rate:0,period:per0,label:null};
+  if(BILL.tarIncluded)return {rate:0,period:per0,
+    label:per0==="vz"?"vazio":"fora de vazio"};
   var key=tarLevel(cur,kw,code)==="MT"?"mt":"bt";
   var epochDay=clock&&clock.epochDay!=null?clock.epochDay
                                            :pricingEpochDay();
@@ -22935,7 +22937,8 @@ function computeHomeKpiPrices(){
   var periodLbl=BILL.weekend?"fim de semana (vazio)"
     :(BILL.period==="vz"?"dia útil em vazio":"dia útil fora de vazio");
   kpiSet("kpi-price-note","Sessão de "+fmtNum(sessKwh())+" kWh ("+CAR.from+"%→"+CAR.to+"%) com "
-    +BILL.name+", "+periodLbl+" às "+("0"+SESSION_HOUR).slice(-2)+":00; "
+    +BILL.name+", "+periodLbl+" às "+("0"+SESSION_HOUR).slice(-2)
+    +":00 (Açores uma hora atrás); "
     +fmt(prices.length)+" pontos compatíveis com o seu carro e preço completo (exclui preço incompleto e postos fechados à hora da sessão).");
 }
 function scheduleHomeKpiPrices(delay){
@@ -26708,6 +26711,8 @@ function hoursBannerHTML(s,pointIdx){
     duration=sessionMins(CAR,ep.kw,p[7]);
   }
   var txt=hoursWarningText(code,hoursMomentForCode(code),duration,"detail",null);
+  if(txt&&siteRegionLabelForCode(code)==="Açores")
+    txt+=" (hora local dos Açores)";
   return txt?'<p class="hours-closed" role="alert">'+esc(txt)+'</p>':"";
 }
 
@@ -26815,12 +26820,15 @@ function hoursDayLineText(code){
        +hoursFmtIntervals(iv0)+(proxy?" (a confirmar)":"");
   }else if(groups.length===1){
     var iv1=groups[0].iv;
+    var allWe=days.every(function(d){return d===0||d===6;}),
+        allWd=days.every(function(d){return d>=1&&d<=5;});
     txt=!iv1.length
       ?(proxy?"Loja fechada ":"Fechado ")
-       +(BILL.weekend?"ao fim de semana":"em dias úteis")
+       +(allWe?"ao fim de semana":allWd?"em dias úteis"
+         :"à hora selecionada")
        +(proxy?" (a confirmar)":"")
       :(proxy?"Horário da loja ":"Horário ")
-       +(BILL.weekend?"fim de semana ":"dias úteis ")
+       +(allWe?"fim de semana ":allWd?"dias úteis ":"")
        +hoursFmtIntervals(iv1)+(proxy?" (a confirmar)":"");
   }else{
     txt=(proxy?"Horário da loja ":"Horário ")+groups.map(function(g){
@@ -27236,6 +27244,8 @@ function planHoursWarnHTML(code,opts,ev){
   var ctx={epochDay:clock.manual?null:clock.epochDay,days:days,
            min:clock.minOfDay,manual:!!clock.manual};
   var txt=hoursWarningText(code,ctx,ev.mins,"plan",clock.minOfDay);
+  if(txt&&siteRegionLabelForCode(code)==="Açores")
+    txt+=" (hora local dos Açores)";
   return txt?'<div class="plan-warn plan-hours-warn" role="alert">'
     +esc(txt)+'</div>':"";
 }
@@ -27344,8 +27354,11 @@ function planCharge(pt,socFrom,socTo,elapsedMin,opts){
   var cache=pt._chgCache||(pt._chgCache=new Map());
   var _yrIdx=tariffYearForEpochDay(localClock.epochDay!=null
     ?localClock.epochDay:lisbonTodayEpochDay()+(localClock.dayOffset||0))-2026;
-  var key=((Math.round(socFrom*10000)*1000000+Math.round(socTo*10000))*64
-          +localClock.hour*2+(localClock.weekend?1:0))*4+_yrIdx;
+  var key=Math.round(socFrom*10000)+"|"+Math.round(socTo*10000)
+    +"|"+localClock.minOfDay.toFixed(3)
+    +"|"+(localClock.weekend?1:0)
+    +"|"+(localClock.baseWeekend?1:0)
+    +"|"+(localClock.manual?1:0)+"|"+_yrIdx;
   if(cache.has(key)){
     var hit=cache.get(key);
     /* O relógio não faz parte do valor em cache (a chave é só a
@@ -27385,7 +27398,7 @@ function planCharge(pt,socFrom,socTo,elapsedMin,opts){
     res.dayOffset=clock.dayOffset;
     res.tslBand=null; res.tslBandFrom=null; res.tslBandTo=null;
     if(F.override&&F.override.tslAllIn&&F.override.tslBand!=null){
-      var band=planTslBand(pt.site[0],clock.hour);
+      var band=planTslBand(pt.site[0],localClock.hour);
       res.tslBand=F.override.tslBand;
       if(band){res.tslBandFrom=band[0];res.tslBandTo=band[1];}
     }
@@ -27505,8 +27518,9 @@ function planSitePoints(i,s,opts,shared){
         });
         /* Tesla: mínimo exato das bandas nas horas do horizonte. */
         if(pt.F.override&&pt.F.override.tslAllIn&&TSL_BANDS[s[0]]){
-          var depMin=opts.departMin!=null?opts.departMin
-                                         :SESSION_HOUR*60;
+          var depMin=(opts.departMin!=null?opts.departMin
+                                         :SESSION_HOUR*60)
+            +siteClockShiftMin(iva.label);
           for(var hm=0;hm<=horizon;hm+=30){
             var r=tslBandRate(s[0],
               Math.floor((((depMin+hm)%1440)+1440)%1440/60));
@@ -27528,6 +27542,15 @@ function planSitePoints(i,s,opts,shared){
         }
         var delta=(minTar-pt.tar)*(1+iva.rate);
         if(delta<0){perKwhMin+=delta;margMin+=delta;}
+        if(BILL.egmeOfficial&&sess.energy>0){
+          var ckEnd=localClockForRegion(
+            planClockAt(opts,horizon),iva.label);
+          var egmeDelta=(egmeOfficialForEpochDay(
+              ckEnd.epochDay!=null?ckEnd.epochDay
+                :lisbonTodayEpochDay()+(ckEnd.dayOffset||0))
+            -BILL.egme)/sess.energy*(1+iva.rate);
+          if(egmeDelta<0)perKwhMin+=egmeDelta;
+        }
       }
       pt.perKwhMin=perKwhMin;
       pt.fixedMin=fixedMin;
@@ -27630,11 +27653,18 @@ function planStopPlugCount(st,opts,arriveElapsed,mins){
       :(st.ptsAll?st.ptsAll.length:(st.pts||[]).length);
     return planHoursCheck(st.s[0],opts,arriveElapsed,mins).ok?n:0;
   }
-  var total=0;
-  parts.forEach(function(part){
-    if(planHoursCheck(part.code,opts,arriveElapsed,mins).ok)
-      total+=part.n;
-  });
+  if(st._plugHoursFree==null)
+    st._plugHoursFree=parts.every(function(part){
+      return hoursOpenAlways(part.code);});
+  if(st._plugHoursFree)
+    return st.nPlugsGroup!=null?st.nPlugsGroup
+      :parts.reduce(function(a,part){return a+part.n;},0);
+  var total=0, need=opts.minPlugs!=null?opts.minPlugs:Infinity;
+  for(var i=0;i<parts.length;i++){
+    if(planHoursCheck(parts[i].code,opts,arriveElapsed,mins).ok)
+      total+=parts[i].n;
+    if(total>=need)break;
+  }
   return total;
 }
 function planCandidates(resA,resB,D,ED,tD,minEffKw,opts,shared,tollD,tollKnownD,tollUnknownKmD){
@@ -29754,7 +29784,11 @@ function planExplainCheap(corridor,plan,opts){
       var ivTxt=hrs.intervals&&hrs.intervals.length
         ?hoursFmtIntervals(hrs.intervals):null;
       reasons.push("fechado à chegada ~"
-        +planFmtClock(planClockAt(opts,insElapsed).absMin)
+        +planFmtClock(localClockForRegion(
+            planClockAt(opts,insElapsed),
+            siteRegionLabelForCode(c.s[0])).minOfDay)
+        +(siteRegionLabelForCode(c.s[0])==="Açores"
+          ?" (hora local)":"")
         +(ivTxt?(hrs.type===3
                    ?" (horário da loja "+ivTxt+", a confirmar)"
                    :hrs.special?" (horário especial "+ivTxt+")"
@@ -29986,6 +30020,7 @@ function* planObjectiveGen(corridors,objective,opts){
        exactTargets:lvl.search.exactTargets,
        targetStep:lvl.search.targetStep,
        allLegsBelow:lvl.search.allLegsBelow,ubAdj:ub,
+       minPlugs:opts.minPlugs,
        tollD:corridor.tollD,tollKnownD:corridor.tollKnownD,
        tollUnknownKmD:corridor.tollUnknownKmD,
        departMin:opts.departMin,departWeekend:opts.departWeekend,
