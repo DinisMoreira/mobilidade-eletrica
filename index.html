@@ -2844,10 +2844,13 @@ function localClockForRegion(clock,label){
    sem data continua ambíguo). Período vazio só quando TODOS os
    candidatos são vazio — nunca subestima. */
 function tarCandidateDows(epochDay,clock){
-  if(clock&&clock.manual&&epochDay===clock.epochDay&&clock.days)
-    return clock.days;
-  if(clock&&clock.manual&&epochDay===clock.epochDay+1&&clock.days)
-    return clock.days.map(function(d){return (d+1)%7;});
+  if(clock&&clock.manual&&clock.days&&clock.days.length){
+    var base=clock.epochDay!=null?clock.epochDay
+      :lisbonTodayEpochDay()+(clock.dayOffset||0);
+    var off=epochDay-base;
+    return clock.days.map(function(d){
+      return ((d+off)%7+7)%7;});
+  }
   return [hoursDowOfEpochDay(epochDay)];
 }
 function tarPeriodAtWall(wallAbs,clock){
@@ -2873,7 +2876,8 @@ function tarNextBoundaryAbs(wallAbs,clock){
 }
 function tarRateForSession(cur,kw,code,clock,mins){
   var _epoch0=clock&&clock.epochDay!=null?clock.epochDay
-                                           :pricingEpochDay();
+    :clock?lisbonTodayEpochDay()+(clock.dayOffset||0)
+          :pricingEpochDay();
   var _min0=clock?clock.minOfDay:SESSION_HOUR*60;
   var per0=clock?tarPeriodAtWall(_epoch0*1440+_min0,clock)
     :tarCandidateDows(_epoch0,null).length
@@ -2884,8 +2888,7 @@ function tarRateForSession(cur,kw,code,clock,mins){
   if(BILL.tarIncluded)return {rate:0,period:per0,
     label:per0==="vz"?"vazio":"fora de vazio"};
   var key=tarLevel(cur,kw,code)==="MT"?"mt":"bt";
-  var epochDay=clock&&clock.epochDay!=null?clock.epochDay
-                                           :pricingEpochDay();
+  var epochDay=_epoch0;
   var table=tarTableForEpochDay(epochDay);
   if(!clock||!(mins>0))
     return {rate:table[per0][key],period:per0,
@@ -2974,7 +2977,11 @@ function tarApplyEdit(period,bt,mt,saved){
   });
   TARV=tarTableForEpochDay(pricingEpochDay());
 }
-var BILL={name:"Miio",energy:0.27,energyMad:0.33,energyAco:0.33,tarBT:tarTableForEpochDay(pricingEpochDay())[tarPeriodFor(sessionDayWeekend(),lisbonNowParts().hour)].bt,tarMT:tarTableForEpochDay(pricingEpochDay())[tarPeriodFor(sessionDayWeekend(),lisbonNowParts().hour)].mt,period:tarPeriodForDow(lisbonNowParts().dow,lisbonNowParts().hour*60+lisbonNowParts().minute,tarSummerForEpochDay(pricingEpochDay())),weekend:sessionDayWeekend(),dayKind:sessionDayKind(),dow:lisbonNowParts().dow,iec:0.001,egme:0,egmeOfficial:false,act:0,tarIncluded:false};
+var _billNow=lisbonNowParts();
+var _billPeriod=tarPeriodForDow(_billNow.dow,
+  _billNow.hour*60+_billNow.minute,
+  tarSummerForEpochDay(pricingEpochDay()));
+var BILL={name:"Miio",energy:0.27,energyMad:0.33,energyAco:0.33,tarBT:tarTableForEpochDay(pricingEpochDay())[_billPeriod].bt,tarMT:tarTableForEpochDay(pricingEpochDay())[_billPeriod].mt,period:_billPeriod,weekend:_billNow.weekend,dayKind:sessionDayKind(),dow:_billNow.dow,iec:0.001,egme:0,egmeOfficial:false,act:0,tarIncluded:false};
 
 var SESSION_HOUR=lisbonNowParts().hour;
 /* SESSION_TOUCHED: o utilizador mudou manualmente o dia ou a hora da
@@ -26958,7 +26965,8 @@ function planDepartureClock(){
     return planClockFromWallAbs(planLisbonNowAbsMin());
   }
   return {min:SESSION_HOUR*60,weekend:!!BILL.weekend,
-          dow:BILL.dow!=null?BILL.dow:null,epochDay:null};
+          dow:BILL.dow!=null?BILL.dow:null,
+          days:billDaysForKind(BILL.dayKind),epochDay:null};
 }
 /* Data/hora da viagem (22 dez 2026, pedido do utilizador): nos
    «Parâmetros da viagem» define-se a data/hora de partida — por
@@ -27229,6 +27237,7 @@ function planEnsureClock(opts){
     var dep=planDepartureClock();
     opts.departMin=dep.min; opts.departWeekend=dep.weekend;
     opts.departDow=dep.dow; opts.departEpochDay=dep.epochDay;
+    opts.departDays=dep.days||null;
   }
   return opts;
 }
@@ -27260,18 +27269,19 @@ function planClockAt(opts,elapsedMin){
   var abs=depMin+(elapsedMin||0);
   var dayOffset=Math.floor(abs/1440);
   var minOfDay=abs-dayOffset*1440;
-  var weekend, dow=null;
-  if(opts&&opts.departDow!=null){
-    var d=(opts.departDow+dayOffset)%7;
-    dow=d;
-    weekend=(d===0||d===6);
-  }else if(dayOffset===0)
-    weekend=(opts&&opts.departWeekend!=null)?!!opts.departWeekend
-                                           :!!BILL.weekend;
-  else weekend=false;
+  var baseDays=(opts&&opts.departDays&&opts.departDays.length)
+    ?opts.departDays
+    :(opts&&opts.departDow!=null)?[opts.departDow]
+    :((opts&&opts.departWeekend!=null)?opts.departWeekend
+      :BILL.weekend)
+      ?[6,0]:[1,2,3,4,5];
+  var days=baseDays.map(function(d){
+    return ((d+dayOffset)%7+7)%7;});
+  var dow=days.length===1?days[0]:null;
+  var weekend=days.every(function(d){return d===0||d===6;});
   return {absMin:abs,dayOffset:dayOffset,minOfDay:minOfDay,
           hour:Math.floor(minOfDay/60),weekend:weekend,dow:dow,
-          epochDay:null};
+          days:days,manual:true,epochDay:null};
 }
 function planClockKey(clock){
   var _d=clock.epochDay!=null?clock.epochDay
@@ -27351,7 +27361,8 @@ function withPricingClock(clock,fn){
   BILL.dow=clock.dow!=null?clock.dow:null;
   BILL.dayKind=clock.dow===6?"sab":clock.dow===0?"dom":"util";
   BILL.period=tarPeriodAtWall(
-    (clock.epochDay!=null?clock.epochDay:pricingEpochDay())*1440
+    (clock.epochDay!=null?clock.epochDay
+      :lisbonTodayEpochDay()+(clock.dayOffset||0))*1440
     +clock.minOfDay,clock);
   /* Ano TAR/EGME da chegada estimada (sem data concreta: hoje em
      Lisboa + dias decorridos). EGME só segue o oficial se não foi
@@ -27623,13 +27634,15 @@ function planSitePoints(i,s,opts,shared){
         var lvl=tarLevel(pt.cur,pt.kw,s[0]), minTar=Infinity;
         for(var e2=0;e2<=horizon;e2+=30){
           var ck=localClockForRegion(planClockAt(opts,e2),iva.label);
-          var per=tarPeriodAtWall(
-            (ck.epochDay!=null?ck.epochDay
-              :lisbonTodayEpochDay()+(ck.dayOffset||0))*1440
-            +ck.minOfDay,ck);
-          var _tab=tarTableForEpochDay(ck.epochDay!=null?ck.epochDay
-            :lisbonTodayEpochDay()+(ck.dayOffset||0));
-          var tv=lvl==="MT"?_tab[per].mt:_tab[per].bt;
+          var _ckDay=ck.epochDay!=null?ck.epochDay
+            :lisbonTodayEpochDay()+(ck.dayOffset||0);
+          var per=tarCandidateDows(_ckDay,ck).some(function(d){
+            return tarPeriodForDow(d,ck.minOfDay,
+              tarSummerForEpochDay(_ckDay))==="vz";
+          })?"vz":"fv";
+          var tbl=tarTableForEpochDay(ck.epochDay!=null
+            ?ck.epochDay:lisbonTodayEpochDay()+(ck.dayOffset||0));
+          var tv=lvl==="MT"?tbl[per].mt:tbl[per].bt;
           if(tv<minTar)minTar=tv;
         }
         var delta=(minTar-pt.tar)*(1+iva.rate);
@@ -28789,7 +28802,7 @@ function planSearchWithRelax(stops,D,ED,tD,objective,opts){
        tollD:opts.tollD,tollKnownD:opts.tollKnownD,
        tollUnknownKmD:opts.tollUnknownKmD,
        departMin:opts.departMin,departWeekend:opts.departWeekend,
-       departDow:opts.departDow,departEpochDay:opts.departEpochDay,
+       departDow:opts.departDow,departEpochDay:opts.departEpochDay,departDays:opts.departDays||null,
        horizonMin:opts.horizonMin,
        deadline:opts.deadline,expCap:opts.expCap,labelCap:opts.labelCap});
     /* Se uma tentativa com os limites bateu no limite de segurança sem
@@ -30116,7 +30129,7 @@ function* planObjectiveGen(corridors,objective,opts){
        tollD:corridor.tollD,tollKnownD:corridor.tollKnownD,
        tollUnknownKmD:corridor.tollUnknownKmD,
        departMin:opts.departMin,departWeekend:opts.departWeekend,
-       departDow:opts.departDow,departEpochDay:opts.departEpochDay,
+       departDow:opts.departDow,departEpochDay:opts.departEpochDay,departDays:opts.departDays||null,
        horizonMin:opts.horizonMin,
        deadline:attemptDeadline,expCap:lvl.search.expCap,
        labelCap:lvl.search.labelCap});
