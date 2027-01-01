@@ -1990,7 +1990,7 @@ input[aria-invalid="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--am
         <p class="small">O mapa interativo não está disponível neste navegador — use «Procurar lanço ou troço» nos filtros para ver o detalhe de um lanço; a legenda e o resumo continuam a descrever a rede.</p>
       </div>
       <div id="fr-empty" hidden><p class="small">Sem troços com estes filtros.</p><button type="button" id="fr-empty-clear">Limpar filtros</button></div>
-      <p class="plan-warn" id="fr-toll-year-note" role="note" hidden>Preços de portagem da tabela de 2026 — a tabela oficial de 2027 ainda não foi aplicada; confirme antes de viajar.</p>
+      <p class="plan-warn" id="fr-toll-year-note" role="note" hidden>Portagens de 2027 aplicadas (Brisa, Ascendi e Lusoponte). Ainda sem tabela oficial de 2027 — valores de 2026: A28, A33, A19, A8 Leiria Sul–Pousos, A21, A32 Olival–Porto e A43; confirme antes de viajar.</p>
       <p class="small" id="fr-status" aria-live="polite">A carregar as estradas rápidas…</p>
       <p class="fr-live" id="fr-live" aria-live="polite"></p>
       </div>
@@ -8940,6 +8940,29 @@ function resolveFees(operator,cur,feeKwh,feeMin,flat,siteCode,kw,conn,pointId,re
      So assinala; o desconto entra em totalCalc. OPC intacto. */
   if(BILL.name==="Galp"&&operator&&String(operator).indexOf("Galp")>-1&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1))
     return Object.assign({},_base,{galpPromo:true});
+  /* Miio One Enable Mobility desde 2027-01-01 (miio.com/pt/miio-one):
+     OPC fixo €0,20/kWh sem ativação, ocupação livre 210/90/60 min
+     por potência (<=22 / <150 / >=150 kW) e depois €0,20/min;
+     aplica-se sempre a mais vantajosa vs tarifa normal do posto.
+     Garantido no mínimo 6 meses: modelado até 2027-06-30. */
+  if(BILL.name==="Miio One"&&operator&&String(operator).indexOf("Enable Mobility")>-1
+     &&_base.blended==null&&pricingEpochDay()>=hoursEpochDay(2027,1,1)
+     &&pricingEpochDay()<hoursEpochDay(2027,7,1)&&kw>0){
+    var _E=sessKwh(),_effKw=Math.min(kw,cur==="AC"?(CAR?CAR.ac:11):(CAR?CAR.dc:77));
+    var _mins=_effKw>0?_E/_effKw*60:0;
+    var _free=kw<=22?210:(kw<150?90:60);
+    var _ben=0.20*_E+0.20*Math.max(0,_mins-_free);
+    var _bc=costCalc(_base.kwh,_base.min,_base.flat,_effKw,_E,_base.minAfter,null,_base.tier,_base.tg);
+    var _baseCost=_bc?_bc.total+(_base.act||0):Infinity;
+    if(_ben<=_baseCost){
+      var _ov2=_base.override?Object.assign({},_base.override):{name:"Enable Mobility"};
+      _ov2.miioOneEnable=true; _ov2.name="Enable Mobility";
+      return Object.assign({},_base,{kwh:0.20,min:0.20,flat:null,act:0,
+        minAfter:_free,tier:null,tg:null,
+        minLabel:"€0,20/min só depois dos "+_free+" min",
+        override:_ov2});
+    }
+  }
   if(BILL.name==="Miio One"&&operator&&String(operator).indexOf("Powerdot")>-1&&region==="Continente"&&_base.blended==null&&pricingEpochDay()<hoursEpochDay(2027,1,1)){
     var _d=function(v){return v==null?v:v*0.55;};
     var _ov=_base.override?Object.assign({},_base.override):{name:"Powerdot"};
@@ -11053,6 +11076,7 @@ function costBlockHTML(title,feeKwh,feeMin,flat,kw,flag,cur,iva,operator,siteCod
   }
   if(F.override&&F.override.nrgMdb4Cee)partLines+='<p class="small cost-part">Operador a €0 nestes pontos IEC 60309 (a confirmar).</p>';
   if(F.override&&F.override.miioOnePwd)partLines+='<p class="small cost-part">Desconto miio one de −45% aplicado à tarifa do operador Powerdot (até 31/12/2026).</p>';
+  if(F.override&&F.override.miioOneEnable)partLines+='<p class="small cost-part">Tarifa miio one na Enable Mobility: operador €0,20/kWh sem ativação e €0,20/min só após o período livre de ocupação (mais vantajosa nesta sessão).</p>';
   if(F.override&&F.override.pri10dn){
     var dnHHp=("0"+F.override.dnHour).slice(-2)+":00";
     partLines+='<p class="small cost-part">Tarifa dia/noite da Prio.E: aplica-se a <strong>'+(F.override.dnDay?'tarifa diurna (08:00–00:00) — €0,03/min + €0,30 de ativação':'tarifa noturna (00:00–08:00) — €0,07/kWh + €0,30 de ativação')+' — sessão às '+dnHHp+'</strong>. Escolhida pela hora de início da sessão («Hora da sessão» em «Definições»).</p>';
@@ -21099,7 +21123,7 @@ var ROAD={graph:null,loading:false,failed:false,results:null,forStart:null,
    são independentes da classe. Dataset sem as 4 classes é
    recusado (tudo «preço por confirmar»), nunca preços de outra
    classe apresentados como da escolhida. */
-var TOLL={valid:false,loaded:false,labels:[],cls:1,knownCents:null,
+var TOLL={valid:false,loaded:false,labels:[],cls:1,year:2026,years:null,missing2027:[],knownCents:null,
           unknownCents:null,unknownFlag:null,labelId:null,subIdx:null,
           knownCentsByClass:null,unknownCentsByClass:null,
           estimateRateCentsPerKm:10.93,
@@ -21188,7 +21212,38 @@ function setTollClass(cls){
   })(c);
 });
 syncTollClassUI();
+function setTollYear(year){
+  year=year>=2027?2027:2026;
+  if(!TOLL.years||!TOLL.years[year])return false;
+  var y=TOLL.years[year];
+  TOLL.year=year; TOLL.labels=y.labels;
+  TOLL.knownCentsByClass=y.knownCentsByClass;
+  TOLL.unknownCentsByClass=y.unknownCentsByClass;
+  TOLL.unknownFlag=y.unknownFlag; TOLL.labelId=y.labelId;
+  TOLL.subIdx=y.subIdx; TOLL.estimateRateByClass=y.estimateRateByClass;
+  TOLL.missing2027=y.missing2027||[];
+  applyTollClass(); TOLL.valid=true;
+  return true;
+}
 function installTollPrices(d){
+  /* Dataset por ano (2027-01-01): 2026 e 2027 descodificados;
+     ano ativo pela data (Viagem: partida; resto: hoje Lisboa). */
+  if(d&&d.years){
+    TOLL.years={};
+    var ok=true;
+    [2026,2027].forEach(function(y){
+      if(!installTollPrices(d.years[String(y)])){ok=false;return;}
+      TOLL.years[y]={labels:TOLL.labels,
+        knownCentsByClass:TOLL.knownCentsByClass,
+        unknownCentsByClass:TOLL.unknownCentsByClass,
+        unknownFlag:TOLL.unknownFlag,labelId:TOLL.labelId,
+        subIdx:TOLL.subIdx,
+        estimateRateByClass:TOLL.estimateRateByClass,
+        missing2027:d.years[String(y)].missing2027||[]};
+    });
+    if(!ok){TOLL.years=null;TOLL.valid=false;return false;}
+    return setTollYear(lisbonTodayEpochDay()>=hoursEpochDay(2027,1,1)?2027:2026);
+  }
   TOLL.loaded=true; TOLL.valid=false; TOLL.labels=[];
   TOLL.knownCents=TOLL.unknownCents=TOLL.unknownFlag=TOLL.labelId
     =TOLL.subIdx=TOLL.knownCentsByClass=TOLL.unknownCentsByClass=null;
@@ -25083,7 +25138,7 @@ function renderBill(){
    quando a CEME a cobra em separado. Sem desconto de cliente/plano. */
 var CEME_PRESETS={
  "Miio":{fv:[0.27,0.33,0.33],egme:0,note2027:"Preço de energia de 2026 — a confirmar em 2027.",note:"€0,27/kWh no Continente (miio.com, até 31/12/2026); ilhas €0,33 a confirmar. EGME não cobrada em separado."},
- "Miio One":{fv:[0.20,0.26,0.26],egme:0,note2027:"Desconto Powerdot terminado a 31/12/2026; preço de energia de 2026 — a confirmar.",note:"Miio €0,27 − desconto miio one €0,07/kWh; −45% na tarifa do operador Powerdot aplicado (até 31/12/2026). Mensalidade (€4,99) não incluída; ilhas a confirmar."},
+ "Miio One":{fv:[0.20,0.26,0.26],egme:0,note2027:"Enable Mobility: operador €0,20/kWh sem ativação (desde 01/01/2027, mínimo 6 meses); preço de energia de 2026 — a confirmar.",note:"Miio €0,27 − desconto miio one €0,07/kWh. Até 31/12/2026: −45% Powerdot. Desde 01/01/2027: Enable Mobility operador €0,20/kWh sem ativação, ocupação livre 210/90/60 min por potência e depois €0,20/min, sempre a mais vantajosa (mínimo 6 meses). Mensalidade (€4,99) não incluída; ilhas a confirmar."},
  "EDP":{fv:[0.2678,0.2678,0.2678],egme:0.1088,tarIncl:true,note:"EDP Charge simples €0,2678/kWh já com TAR (tabela EDP, jul/2026) + EGME oficial. Bi-horária, desconto de cliente e preço fixo 21–31/12/2026 em postos EDP (só cliente de energia EDP) não aplicados; a confirmar."},
  "Galp":{fv:[0.2895,0.2895,0.2895],vz:[0.2149,0.2149,0.2149],egme:0.1088,tarIncl:true,note2027:"Desconto Galp terminado a 31/12/2026.",note:"Galp Electric bi-horária (ciclo diário: vazio 22:00–08:00) já com TAR: €0,2895 fora de vazio · €0,2149 vazio (tabela Galp, out/2026) + EGME. Desconto mínimo de 20% na componente de energia aplicado nos pontos da rede Galp via app Mundo Galp (até 31/12/2026, aderentes a confirmar); desconto de 30% com eletricidade Galp em casa não aplicado."},
  "Atlante":{fv:[0.15,0.15,0.15],egme:0.1088,note2027:"Energia abaixo de 50 kW: preço de 2026 — a confirmar.",note:"Postos \u226550 kW: preço único tudo incluído €0,55/kWh com IVA até 31/12/2026 (€0,60 em 2027), sem subscrição e sem ChargeBack (crédito p/ sessões futuras). AtlanteGo tem preset próprio. Abaixo de 50 kW: energia €0,15/kWh + TAR/EGME."},
@@ -27117,15 +27172,16 @@ function planDtCoverageWarn(absMin){
       +" portagens e taxas são de anos anteriores — confirme"
       +" antes de viajar.";
   if(day===hoursEpochDay(2027,1,1))
-    return "As portagens são ainda as de 2026 (tabela oficial de"
-      +" 2027 ainda não aplicada); TAR e EGME já são as de 2027"
-      +" — confirme antes de viajar.";
+    return "Portagens de 2027 aplicadas, exceto A28/A33/A19/A8"
+      +" Leiria Sul–Pousos/A21/A32 Olival–Porto/A43, ainda sem"
+      +" tabela oficial de 2027 (valores de 2026) — confirme"
+      +" antes de viajar.";
   if(day>hoursEpochDay(2027,1,1))
     return "Data fora da cobertura conhecida: os horários especiais"
-      +" (Natal/Ano Novo) só estão definidos até 1 jan 2027 e as"
-      +" portagens são as de 2026 (tabela oficial de 2027 ainda"
-      +" não aplicada); TAR e EGME já são as de 2027 — confirme"
-      +" antes de viajar.";
+      +" (Natal/Ano Novo) só estão definidos até 1 jan 2027;"
+      +" portagens de 2027 aplicadas, exceto A28/A33/A19/A8"
+      +" Leiria Sul–Pousos/A21/A32 Olival–Porto/A43 (2026, sem"
+      +" tabela oficial) — confirme antes de viajar.";
   if(day<hoursEpochDay(2026,1,1))
     return "Data fora da cobertura conhecida: portagens, taxas e"
       +" horários especiais são os de 2026.";
@@ -30745,6 +30801,8 @@ function planRun(){
         }
         function setDepartAbs(depAbsMin){
           var epochDay=Math.floor(depAbsMin/1440);
+          if(typeof setTollYear==="function")
+            setTollYear(epochDay>=hoursEpochDay(2027,1,1)?2027:2026);
           opts.departEpochDay=epochDay;
           opts.departMin=depAbsMin-epochDay*1440;
           opts.departDow=hoursDowOfEpochDay(epochDay);
@@ -35957,9 +36015,10 @@ function frDetailHTML(m){
     notes+='<p class="fr-detail-note">'+esc(n)+"</p>";
   });
   if(m.t!==0&&!(info.bridge&&m.t!==1)
-     &&lisbonTodayEpochDay()>=hoursEpochDay(2027,1,1))
+     &&lisbonTodayEpochDay()>=hoursEpochDay(2027,1,1)
+     &&/^(A28|A33|A19|A21) |A8 pórtico saída 2[57]|A32 Olival|A43 /.test((m.toll&&m.toll.sys)||""))
     notes+='<p class="fr-detail-note">Preço de portagem de 2026 — '
-      +'a tabela oficial de 2027 ainda não está aplicada; '
+      +'ainda sem tabela oficial de 2027 para este lanço; '
       +'confirme antes de viajar.</p>';
   return '<h3 class="fr-detail-title" id="fr-detail-title">'
     +'<span class="fr-status-dot" style="background:'
