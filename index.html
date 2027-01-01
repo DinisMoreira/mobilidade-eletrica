@@ -11146,6 +11146,26 @@ function carHasConn(code){
   if(!CAR||!CAR.conns||!CAR.conns.length)return true;
   return CAR.conns.indexOf(code)>-1;
 }
+/* Disponibilidade de um posto para «O meu carro»: só pontos com
+   tomada compatível (numerador e denominador). Sem nenhum
+   compatível, diz-se isso em vez de «0 de N». */
+function compatAvail(s){
+  var tot=0,av=0,chg=0;
+  (s[11]||[]).forEach(function(p){
+    if(!carHasConn(p[0]))return;
+    tot++;
+    if(p[2]==="available")av++;
+    else if(p[2]==="charging")chg++;
+  });
+  return {tot:tot,av:av,chg:chg};
+}
+function compatAvailTxt(s){
+  var c=compatAvail(s);
+  if(!c.tot)return "sem pontos compatíveis com o seu carro";
+  return c.av+" de "+c.tot+(c.tot===1
+    ?" ponto compatível disponível"
+    :" pontos compatíveis disponíveis");
+}
 function siteConnOk(s){
   if(!CAR||!CAR.conns||!CAR.conns.length)return true;
   var pp=s[11]||[];
@@ -20608,15 +20628,13 @@ function colocatedHTML(i){
     /* Fechado à hora da sessão: continua listado com o seu preço,
        mas marcado fechado — nunca é o marcador de topo mais barato
        (sitePriceInfo.op=false, como um posto não operacional). */
-    var tClosed=siteClosedNow(t[0]), estado;
+    var tClosed=siteClosedNow(t[0]), estado, tCompat=compatAvail(t);
     if(tClosed)estado=hoursClosedShortLabel();
-    else if(t[8]>0)estado=t[8]+' de '+t[7]+' pontos disponíveis';
-    else if((t[11]||[]).some(function(p){return p[2]==="charging";}))estado='em utilização';
-    else estado='sem pontos disponíveis';
+    else estado=compatAvailTxt(t);
     out+='<button type="button" class="site-row'+(fora?' filtered':'')+'" data-site="'+j+'" aria-pressed="'+(sel?'true':'false')+'">'
      +'<span class="pt-radio" aria-hidden="true"></span>'
      +'<span class="pt-main"><strong class="mono">'+esc(t[0])+'</strong> · '+esc(t[5]||"Operador não indicado no feed")+' · máx. '+t[6]+' kW'+siteBestPriceHTML(j,t)+'</span>'
-     +'<span'+(tClosed?' class="status-closed"':t[8]>0?' class="avail"':'')+'>'+estado+'</span>'
+     +'<span'+(tClosed?' class="status-closed"':tCompat.av>0?' class="avail"':'')+'>'+estado+'</span>'
      +(fora?'<span class="badge">fora dos filtros atuais</span>':'')
      +'<span class="pt-action" aria-hidden="true">'+(sel?'✓ Selecionado':'Ver detalhes ›')+'</span>'
      +'</button>';
@@ -20675,7 +20693,8 @@ function showMapDetail(i,coloc){
   var pcShow=/^\d{4}/.test(String(s[2]||"").trim())
     ?String(s[2]).trim():"";
   var loc=(s[1]||"")+(pcShow?", "+pcShow:"");
-  var disp=s[8]>0?'<span class="avail">'+s[8]+' de '+s[7]+' pontos disponíveis</span>':'0 de '+s[7]+' pontos disponíveis';
+  var _compat=compatAvail(s);
+  var disp=_compat.av>0?'<span class="avail">'+compatAvailTxt(s)+'</span>':compatAvailTxt(s);
   var coordRow=s[10]
     ? '<tr><th>Coordenadas</th><td class="mono">'+s[3]+", "+String(s[4]).replace("-","−")
       +(s[13]?' <span class="small">(corrigidas, a confirmar; o feed MOBI.E regista '+s[13][0]+", "+String(s[13][1]).replace("-","−")+')</span>':'')
@@ -23340,7 +23359,7 @@ function mountMainMap(resetView){
           +(sClosed?"abra para ver todos"
             :"este é o mais barato dos visíveis; abra para ver todos")):"";
         return s[0]+" · "+(s[1]||"")+" · máx. "+s[6]+" kW · "
-          +(sClosed?hoursClosedLabel(s[0]):s[8]+"/"+s[7]+" disp.")
+          +(sClosed?hoursClosedLabel(s[0]):compatAvailTxt(s))
           +pt+at+ct;
       },
       onSelectPlace:function(p){
@@ -23486,18 +23505,21 @@ function pointDurationTxt(pid,status){
   var since=durTxt(r.since),last=durTxt(r.last);
   if(status==="charging")
     return since?("em uso há "+(r.g?"~":"")+since):"em uso · início desconhecido";
+  /* Um só tempo: o do estado atual. «Livre há» é a transição
+     observada para disponível; «última utilização» é a saída
+     observada de carregamento, que pode ser muito anterior se
+     houve estados intermédios — mostrar os dois parecia a mesma
+     informação com valores diferentes (Dinis, 1 jan 2027). Sem
+     transição para o estado atual, cai para a última utilização. */
   if(status==="available"){
-    var parts=[];
-    if(since)parts.push("livre há "+since);
-    if(last&&(!r.since||r.last<r.since-300))
-      parts.push("última utilização há "+(r.u?"~":"")+last);
-    if(parts.length)return parts.join(" · ");
+    if(since)return "livre há "+since;
+    if(last)return "última utilização há "+(r.u?"~":"")+last;
     return "última utilização desconhecida";
   }
-  if(last)return "última utilização há "+(r.u?"~":"")+last;
   if(since&&(status==="outOfOrder"||status==="inoperative"||status==="blocked"))
     return "neste estado há "+since;
-  return "";
+  if(last)return "última utilização há "+(r.u?"~":"")+last;
+  return "última utilização desconhecida";
 }
 function refreshPointDurations(){
   document.querySelectorAll("[data-dur-pid]").forEach(function(el){
